@@ -299,15 +299,22 @@ material families. The full technical contract is in
 
 ## Quality presets
 
-| Preset | Render scale | DPR cap | Shadow map | SSAO / bloom | Fog range |
+| Preset | Render scale | DPR cap | Shadow map | Lighting effects | Fog range |
 |---|---:|---:|---:|---|---:|
 | Low | 82% | 1.0 | 1024 | Off | 84 |
 | Medium | 100% | 1.25 | 1536 | Bloom | 105 |
-| High | 100% | 1.75 | 2048 | On, stronger bloom | 128 |
+| High | 100% | 1.75 | 2048 | Depth-based contact shading and bloom | 128 |
 
 Effect pools also respond to quality changes. Procedural material textures are
 128 px on Low and 256 px on Medium/High. The authored surfaces keep their
 baked resolution across presets. Medium is the default for normal play.
+
+The street uses a district-wide wear map for pavement repairs, wheel paths
+and gutter sediment. Static relay consoles share their chassis and status
+atlas. High samples the scene depth already produced by the world pass.
+Bloom uses scaled buffers, and the menu, pause screen and armory keep their
+last world frame until the view changes. The armory model still responds
+to dragging and zooming. [See matched frames and measurements](artifacts/surface-quality.md).
 
 ## Validation and evidence
 

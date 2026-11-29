@@ -1,6 +1,6 @@
 {
   "status": "passed",
-  "durationMs": 20480.023689999998,
+  "durationMs": 303054.975709,
   "results": [
     {
       "name": "physics step contract",
@@ -71,6 +71,11 @@
       "name": "collision and continuous slope",
       "status": "passed",
       "detail": "landed at y=0.48 m"
+    },
+    {
+      "name": "render presets and paused frame reuse",
+      "status": "passed",
+      "detail": "high, low and medium redraw on change and retain the paused frame"
     },
     {
       "name": "pause and input reset",
@@ -169,7 +174,7 @@
     "medianFrameMs": 50.00000074505806,
     "p95FrameMs": 250,
     "medianFps": 19.99999970197678,
-    "elapsedMs": 18244.100000000093,
+    "elapsedMs": 301460.60000000003,
     "counters": {
       "listeners": 85,
       "enemies": 0,
@@ -178,27 +183,27 @@
     "errors": [],
     "renderer": {
       "memory": {
-        "geometries": 461,
-        "textures": 96
+        "geometries": 448,
+        "textures": 99
       },
       "render": {
-        "frame": 5598,
-        "calls": 106,
-        "triangles": 15862,
-        "points": 0,
+        "frame": 3177,
+        "calls": 228,
+        "triangles": 386280,
+        "points": 510,
         "lines": 0
       }
     },
     "rendererInfo": {
       "memory": {
-        "geometries": 461,
-        "textures": 96
+        "geometries": 448,
+        "textures": 99
       },
       "render": {
-        "frame": 5598,
-        "calls": 106,
-        "triangles": 15862,
-        "points": 0,
+        "frame": 3177,
+        "calls": 228,
+        "triangles": 386280,
+        "points": 510,
         "lines": 0
       }
     }
