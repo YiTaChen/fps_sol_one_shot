@@ -28,49 +28,53 @@ function stitched(parent, points, material, shade = 1.2) {
   parent.add(line);
 }
 
-function sculptPalm(palm, depth, material) {
-  // A curved back and palm heel replace the parallel faces of the extrusion.
-  const positions = palm.geometry.getAttribute('position');
-  const bulge = new Float32Array(positions.count * 3);
-  for (let index = 0; index < positions.count; index += 1) {
-    const x = positions.getX(index);
-    const y = positions.getY(index);
-    const z = positions.getZ(index);
-    const face = Math.abs(z) / (depth * 0.5 + 0.009);
-    const crown = Math.max(0, 1 - (x / 0.067) ** 2)
-      * Math.max(0, 1 - ((y + 0.015) / 0.087) ** 2);
-    positions.setZ(index, z + Math.sign(z) * crown * face * 0.005);
-    const shade = z < 0 ? 0.66 : 0.95;
-    bulge.set([shade, shade, shade], index * 3);
-  }
-  palm.geometry.setAttribute('color', new THREE.BufferAttribute(bulge, 3));
-  palm.geometry.computeVertexNormals();
+function pad(parent, material, center, radii, shade, tilt = 0) {
+  const shape = new THREE.SphereGeometry(1, 12, 8);
+  shape.scale(...radii);
+  const mesh = new THREE.Mesh(shaded(shape, shade), material);
+  mesh.position.set(...center);
+  mesh.rotation.x = tilt;
+  parent.add(mesh);
+}
 
-  const back = depth * 0.5 + 0.009;
-  const panel = patch(palm, [0.066, 0.066, 0.006], [-0.002, -0.013, back], material, 0.81);
-  panel.rotation.z = -0.07;
-  const heel = patch(palm, [0.043, 0.027, 0.006], [0.005, -0.056, back - 0.001], material, 0.59);
-  heel.rotation.z = 0.08;
-  // Three low pads and open flex gaps follow the curled grip knuckles.
-  for (let index = 0; index < 3; index += 1) {
-    const pad = patch(palm, [0.022, 0.014, 0.006], [-0.025, 0.012 - index * 0.022, back + 0.003], material, 0.60);
-    pad.rotation.z = -0.12;
+export function createGlovedPalm(support, material) {
+  // The fingers wrap around the equipment, so the normal inspection view
+  // sees the radial side of the hand. Carry the padding around that side.
+  const shape = new THREE.SphereGeometry(1, 18, 12);
+  const positions = shape.attributes.position;
+  const colors = [];
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+    const taper = 0.87 + 0.13 * y;
+    positions.setXYZ(i,
+      x * 0.048 * taper - (support ? 0.005 : 0),
+      y * 0.056 - 0.017,
+      z * (support ? 0.065 : 0.049) * taper + 0.008 * y);
+    const shade = 0.72 + 0.20 * Math.max(0, y) + 0.12 * Math.abs(x);
+    colors.push(shade, shade, shade);
+  }
+  shape.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  shape.computeVertexNormals();
+  const palm = new THREE.Mesh(shape, material);
+  const side = support ? -1 : 1;
+  pad(palm, material, [side * 0.035, -0.018, 0.003], [0.016, 0.039, 0.042], 0.90, -0.18);
+  for (let i = 0; i < 4; i++) {
+    const z = (i - 1.5) * (support ? 0.024 : 0.018);
+    const y = 0.008 + 0.007 * Math.sin(i * Math.PI / 3);
+    pad(palm, material, [side * 0.037, y, z], [0.015, 0.018, 0.0105], 0.53 + i * 0.026, -0.21);
   }
   stitched(palm, [
-    [-0.034, 0.015, back + 0.003], [-0.039, -0.015, back + 0.004],
-    [-0.033, -0.045, back + 0.003], [-0.020, -0.061, back + 0.002],
-  ], material);
-  stitched(palm, [
-    [0.027, 0.015, back + 0.003], [0.031, -0.012, back + 0.004],
-    [0.025, -0.038, back + 0.004], [0.016, -0.049, back + 0.003],
-  ], material);
+    [side * 0.029, -0.045, 0.030], [side * 0.048, -0.021, 0.032],
+    [side * 0.044, -0.007, 0.042], [side * 0.030, 0.012, 0.033],
+  ], material, 1.38);
+  return palm;
 }
 
 function sleeveGeometry(source) {
   source.computeBoundingBox();
   const { min, max } = source.boundingBox;
   const length = max.z - min.z;
-  const ringCount = 17;
+  const ringCount = 26;
   const radial = 20;
   const positions = [];
   const uv = [];
@@ -79,19 +83,22 @@ function sleeveGeometry(source) {
   for (let ring = 0; ring <= ringCount; ring += 1) {
     const t = ring / ringCount;
     const z = THREE.MathUtils.lerp(min.z, max.z, t);
-    const radius = THREE.MathUtils.lerp(max.x, max.x * 0.79, t);
+    // Loose cloth gathers over the gauntlet. The elbow fills the lower
+    // frame with a wider elliptical section than the wrist.
+    const radius = max.x * (0.80 + 0.72 * (1 - t) + 0.24 * Math.sin(Math.PI * t));
     for (let segment = 0; segment <= radial; segment += 1) {
       const u = segment / radial;
       const angle = u * Math.PI * 2;
-      const envelope = Math.sin(t * Math.PI) ** 0.75;
-      const fold = (Math.sin(t * Math.PI * 9.5 + Math.cos(angle) * 1.5)
-        + Math.cos(t * Math.PI * 18 + Math.sin(angle) * 0.7) * 0.36) * envelope * 0.0018;
-      const cuff = Math.exp(-(((t - 0.88) / 0.033) ** 2)) * 0.002;
-      const contour = radius - 0.001 + fold - cuff;
-      positions.push(Math.cos(angle) * contour, Math.sin(angle) * contour * 0.94, z);
+      const envelope = Math.sin(t * Math.PI) ** 0.66;
+      const pleat = Math.cos(t * 27 + Math.cos(angle - 0.5) * 2.3);
+      const fold = (0.006 * pleat - 0.0035 * Math.max(0, -pleat) ** 2) * envelope;
+      const wrist = Math.exp(-(((t - 0.90) / 0.058) ** 2));
+      const contour = radius + fold + wrist * 0.006;
+      positions.push(Math.cos(angle) * contour, Math.sin(angle) * contour * 0.87, z);
       uv.push(u, t * length / 0.105);
-      const outerSeam = Math.exp(-(((u - 0.24) / 0.012) ** 2));
-      const shade = 1 - outerSeam * 0.22 - cuff * 45 + fold * 14;
+      const seamDistance = Math.abs(Math.cos(angle + 0.61 + 0.28 * t));
+      const seam = Math.max(0, 1 - seamDistance * 7);
+      const shade = 0.89 - 0.32 * seam - 0.25 * wrist + 0.18 * pleat * envelope;
       colors.push(shade, shade, shade);
       if (ring < ringCount && segment < radial) {
         const a = ring * (radial + 1) + segment;
@@ -162,9 +169,7 @@ function mergeGlove(parent, material, dispose) {
   parent.add(glove);
 }
 
-export function finishFirstPersonHands({ rightArm, leftHand, rightPalm, leftPalm, rightCuff, leftCuff, rightSleeve, leftSleeve }, glove) {
-  sculptPalm(rightPalm, 0.07, glove);
-  sculptPalm(leftPalm, 0.102, glove);
+export function finishFirstPersonHands({ rightArm, leftHand, rightCuff, leftCuff, rightSleeve, leftSleeve }, glove) {
   detailCuff(rightCuff, glove);
   detailCuff(leftCuff, glove);
   for (const sleeve of [rightSleeve, leftSleeve]) {

@@ -4,7 +4,7 @@ import { WEAPON_DEFINITIONS } from './Arsenal.js';
 import { ProjectileSystem } from './ProjectileSystem.js';
 import { buildVariantModel } from './VariantModel.js';
 import { acquireWeaponSurfaces, makeWeaponMark } from './WeaponSurfaces.js';
-import { finishFirstPersonHands } from './FirstPersonHands.js';
+import { createGlovedPalm, finishFirstPersonHands } from './FirstPersonHands.js';
 
 const FORWARD = new THREE.Vector3();
 const RIGHT = new THREE.Vector3();
@@ -18,8 +18,8 @@ const ADS_POSITION = new THREE.Vector3(0, -0.18, -0.6);
 const SPRINT_POSITION = new THREE.Vector3(0.38, -0.39, -0.24);
 const INSPECT_POSITION = new THREE.Vector3(0.16, -0.15, -1.08);
 const INSPECT_ROTATION = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.14, 1.14, 0.11, 'YXZ'));
-const INSPECT_LEFT_ELBOW = new THREE.Vector3(-0.40, -0.83, -0.55);
-const INSPECT_RIGHT_ELBOW = new THREE.Vector3(0.62, -0.77, -0.55);
+const INSPECT_LEFT_ELBOW = new THREE.Vector3(-0.39, -0.55, -0.72);
+const INSPECT_RIGHT_ELBOW = new THREE.Vector3(0.54, -0.56, -0.68);
 const SLEEVE_AXIS = new THREE.Vector3(0, 0, 1);
 const SLEEVE_END = new THREE.Vector3();
 const SLEEVE_DIR = new THREE.Vector3();
@@ -1576,16 +1576,7 @@ export class Rifle {
     if (this.variant?.rightHand) rightArm.position.copy(this.variant.rightHand);
     rightArm.rotation.set(-0.12, -0.08, -0.08);
     this.weapon.add(rightArm);
-    const rightPalm = new THREE.Mesh(profileGeometry([
-      [-0.047, 0.019],
-      [-0.029, 0.035],
-      [0.026, 0.031],
-      [0.046, 0.006],
-      [0.035, -0.058],
-      [0.009, -0.073],
-      [-0.035, -0.064],
-      [-0.052, -0.026],
-    ], 0.07, 0.009), glove);
+    const rightPalm = createGlovedPalm(false, glove);
     rightPalm.position.z = 0.012;
     rightPalm.rotation.x = -0.08;
     rightPalm.name = 'anatomical-right-palm';
@@ -1661,16 +1652,7 @@ export class Rifle {
     this.leftHand.position.copy(LEFT_HAND_HOME);
     this.leftHand.rotation.set(0.035, 0.01, -0.045);
     this.weapon.add(this.leftHand);
-    const leftPalm = new THREE.Mesh(profileGeometry([
-      [-0.052, 0.012],
-      [-0.034, 0.03],
-      [0.031, 0.028],
-      [0.05, 0.003],
-      [0.037, -0.061],
-      [0.008, -0.078],
-      [-0.038, -0.067],
-      [-0.056, -0.029],
-    ], 0.102, 0.009), glove);
+    const leftPalm = createGlovedPalm(true, glove);
     leftPalm.position.set(-0.014, -0.006, 0);
     leftPalm.rotation.set(0.03, 0, -0.05);
     leftPalm.name = 'anatomical-left-support-palm';
@@ -1727,18 +1709,19 @@ export class Rifle {
       distal.name = `left-support-finger-${i + 1}-distal`;
       this.leftHand.add(distal);
     }
-    const leftThumbProximal = new THREE.Mesh(thumbProximalGeometry, glove);
-    leftThumbProximal.position.set(-0.038, -0.002, -0.024);
-    leftThumbProximal.rotation.set(1.12, 0.08, -0.3);
-    leftThumbProximal.name = 'left-thumb-proximal';
-    this.leftHand.add(leftThumbProximal);
-    const leftThumbDistal = new THREE.Mesh(thumbDistalGeometry, glove);
-    leftThumbDistal.position.set(-0.032, 0.003, -0.052);
-    leftThumbDistal.rotation.set(1.37, 0.1, -0.2);
-    leftThumbDistal.name = 'left-thumb-distal';
-    this.leftHand.add(leftThumbDistal);
+    // The support thumb sits along the exposed side of the fore-end.
+    const thumbBase = new THREE.Vector3(-0.053, -0.033, 0.028);
+    const thumbJoint = new THREE.Vector3(-0.062, 0.010, -0.002);
+    const thumbTip = new THREE.Vector3(-0.062, 0.026, -0.047);
+    for (const [start, end, radius] of [[thumbBase, thumbJoint, 0.015], [thumbJoint, thumbTip, 0.012]]) {
+      const axis = new THREE.Vector3().subVectors(end, start);
+      const segment = new THREE.Mesh(new THREE.CapsuleGeometry(radius, axis.length(), 3, 10), glove);
+      segment.position.lerpVectors(start, end, 0.5);
+      segment.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize());
+      this.leftHand.add(segment);
+    }
     finishFirstPersonHands({
-      rightArm, leftHand: this.leftHand, rightPalm, leftPalm,
+      rightArm, leftHand: this.leftHand,
       rightCuff, leftCuff, rightSleeve, leftSleeve,
     }, glove);
   }

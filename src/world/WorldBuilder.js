@@ -9,6 +9,7 @@ import { GeometryKit, InstanceBatcher, createBeveledMesh } from './geometry/Geom
 import { PROP_ARCHETYPES, PropFactory } from './PropFactory.js';
 import { DistrictRoute } from './DistrictRoute.js';
 import { buildSaffronExchange } from './SaffronExchange.js';
+import { buildSaffronFrontage } from './SaffronFrontage.js';
 import {
   addCoverPoint,
   createBoxCollider,
@@ -721,6 +722,7 @@ export class WorldBuilder {
         height: raw.stories * 3.15 + layoutRng.range(-0.08, 0.16),
       };
       const building = this.architecture.buildBuilding(spec);
+      if (spec.id === 'saffron-arcade') this.saffronFrontage = buildSaffronFrontage(this, building);
       if (spec.poweredShutter) this.addPoweredShutter(building);
       this.surfaceZones.push({
         id: `floor:${building.spec.id}`,
@@ -1267,6 +1269,8 @@ export class WorldBuilder {
     this.physicsCoverRecords.length = 0;
 
     this.root.removeFromParent();
+    this.saffronFrontage?.dispose();
+    this.saffronFrontage = null;
     this.districtRoute?.dispose();
     if (this.deploymentSign) {
       this.deploymentSign.material.map.dispose();
