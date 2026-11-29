@@ -692,7 +692,6 @@ export class Rifle {
     this.inspectionArms = Boolean(weight);
     if (weight && this.options.slot === 'primary') {
       this.leftHand.position.y -= weight * 0.043;
-      this.leftHand.position.x += weight * 0.018;
     }
     for (const { sleeve, cuff, position, orientation, elbow, length } of this.forearms) {
       sleeve.position.copy(position);
@@ -1712,7 +1711,7 @@ export class Rifle {
     // The support thumb sits along the exposed side of the fore-end.
     const thumbBase = new THREE.Vector3(-0.053, -0.033, 0.028);
     const thumbJoint = new THREE.Vector3(-0.062, 0.010, -0.002);
-    const thumbTip = new THREE.Vector3(-0.062, 0.026, -0.047);
+    const thumbTip = new THREE.Vector3(-0.063, 0.021, -0.052);
     for (const [start, end, radius] of [[thumbBase, thumbJoint, 0.015], [thumbJoint, thumbTip, 0.012]]) {
       const axis = new THREE.Vector3().subVectors(end, start);
       const segment = new THREE.Mesh(new THREE.CapsuleGeometry(radius, axis.length(), 3, 10), glove);

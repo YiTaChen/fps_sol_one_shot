@@ -134,6 +134,17 @@ function sleeveGeometry(source) {
   return geometry;
 }
 
+// The wrist enters the cuff at an angle. A tapered fabric gusset overlaps
+// both openings so looking across the palm cannot expose the street behind it.
+function fitWrist(parent, cuff, end, material) {
+  const axis = end.clone().sub(cuff.position);
+  const geometry = new THREE.CylinderGeometry(0.032, 0.035, axis.length(), 14);
+  const wrist = new THREE.Mesh(shaded(geometry, 0.68), material);
+  wrist.position.lerpVectors(cuff.position, end, 0.5);
+  wrist.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize());
+  parent.add(wrist);
+}
+
 function detailCuff(cuff, material) {
   const closure = patch(cuff, [0.038, 0.017, 0.006], [0, 0.035, 0.001], material, 0.52);
   closure.rotation.x = -0.1;
@@ -170,6 +181,8 @@ function mergeGlove(parent, material, dispose) {
 }
 
 export function finishFirstPersonHands({ rightArm, leftHand, rightCuff, leftCuff, rightSleeve, leftSleeve }, glove) {
+  fitWrist(rightArm, rightCuff, new THREE.Vector3(0.007, -0.043, 0.021), glove);
+  fitWrist(leftHand, leftCuff, new THREE.Vector3(-0.023, -0.044, 0.018), glove);
   detailCuff(rightCuff, glove);
   detailCuff(leftCuff, glove);
   for (const sleeve of [rightSleeve, leftSleeve]) {
