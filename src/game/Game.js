@@ -346,6 +346,9 @@ export class Game {
 
   installLifecycle() {
     const signal = this.abort.signal;
+    this.rendering.renderer.domElement.addEventListener("webglcontextrestored", () => {
+      this.stillPhase = null;
+    }, { signal });
     window.addEventListener("resize", () => {
       const size = this.rendering.resize();
       this.events.emit("render:resize", size);
@@ -730,6 +733,11 @@ export class Game {
     this.rifle.equip();
   }
 
+  installDistrictImages(id, images) {
+    this.materials.installDistrictImages(id, images);
+    this.stillPhase = null;
+  }
+
   applyQuality(name, persist = false) {
     if (!["low", "medium", "high"].includes(name)) return;
     this.context.quality = this.rendering.applyQuality(name);
@@ -820,6 +828,7 @@ export class Game {
   syncRelaySignals() {
     const mission = this.state.mission;
     const completed = mission ? this.world.route.slice(0, mission.completed).map(({ id }) => id) : [];
+    if (mission?.extracted) completed.push(this.world.extraction.id);
     this.world.setRouteStatus?.(mission?.target?.id ?? null, completed);
   }
 
@@ -941,7 +950,16 @@ export class Game {
   }
 
   renderFrame(dt, alpha) {
-    const playing = this.state.phase === "playing";
+    const phase = this.state.phase;
+    const playing = phase === "playing";
+    const still = phase === "menu" || phase === "paused" || phase === "armory";
+    // Frozen screens keep their last world image. The armory inspector has
+    // its own canvas and still reacts immediately to dragging and zooming.
+    if (still && this.stillPhase === phase && this.stillRevision === this.rendering.sizeRevision
+        && this.stillWeapon === this.rifle && !this.captureOverride) return;
+    this.stillPhase = still ? phase : null;
+    this.stillRevision = this.rendering.sizeRevision;
+    this.stillWeapon = this.rifle;
     const canObserve = this.state.shoulderView && !this.captureOverride
       && (playing || this.state.phase === "paused" || this.state.phase === "armory")
       && this.rifle.inspectRemaining === 0

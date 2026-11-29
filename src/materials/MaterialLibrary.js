@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createDistrictTextureSet, DISTRICT_SURFACE_FAMILIES } from './DistrictSurfaceTextures.js';
+import { applySurfaceWeathering, createSurfaceWeathering } from './SurfaceWeathering.js';
 import {
   createProceduralTextureSet,
   seedFromRng,
@@ -431,53 +432,6 @@ function resolveStream(service, name) {
 
 const WORLD_PROJECTED_STYLES = new Set(['concrete', 'aggregate', 'brick', 'plaster', 'asphalt', 'earth', 'sand']);
 
-function applyWorldWeathering(material, metersPerTile) {
-  material.customProgramCacheKey = () => 'cinderline-world-weathering';
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.materialTileMeters = { value: metersPerTile };
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `
-      #include <common>
-      uniform float materialTileMeters;
-      varying vec3 vWeatherPosition;
-    `).replace('#include <uv_vertex>', `
-      #include <uv_vertex>
-      vec4 surfacePoint = vec4(position, 1.0);
-      vec3 surfaceDirection = normal;
-      #ifdef USE_INSTANCING
-        surfacePoint = instanceMatrix * surfacePoint;
-        surfaceDirection = mat3(instanceMatrix) * surfaceDirection;
-      #endif
-      vWeatherPosition = (modelMatrix * surfacePoint).xyz;
-      vec3 axis = abs(mat3(modelMatrix) * surfaceDirection);
-      vec2 realUv = axis.y > max(axis.x, axis.z) ? vWeatherPosition.xz
-        : (axis.x > axis.z ? vWeatherPosition.zy : vWeatherPosition.xy);
-      realUv /= materialTileMeters;
-      #ifdef USE_MAP
-        vMapUv = realUv;
-      #endif
-      #ifdef USE_NORMALMAP
-        vNormalMapUv = realUv;
-      #endif
-      #ifdef USE_ROUGHNESSMAP
-        vRoughnessMapUv = realUv;
-      #endif
-    `);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `
-      #include <common>
-      varying vec3 vWeatherPosition;
-    `).replace('#include <map_fragment>', `
-      #include <map_fragment>
-      vec3 weather = vWeatherPosition;
-      float patches = sin(weather.x * 0.61 + sin(weather.z * 0.79))
-        * sin(weather.z * 0.83 + weather.y * 0.72);
-      float streak = sin(weather.x * 6.6 + weather.z * 4.2 + sin(weather.y * 0.8) * 0.2);
-      float soot = smoothstep(0.15, 0.85, patches + 0.14 * streak);
-      float splash = exp(-max(weather.y, 0.0) * 2.0);
-      diffuseColor.rgb *= mix(vec3(1.09, 1.07, 1.05), vec3(0.64, 0.67, 0.70), soot * 0.59 + splash * 0.25);
-    `);
-  };
-}
-
 /**
  * Shared PBR material registry. One instance is intended per Game.
  */
@@ -505,6 +459,7 @@ export class MaterialLibrary {
     this.materials = new Map();
     this.textureSets = new Map();
     this.disposed = false;
+    this.surfaceWeathering = createSurfaceWeathering(authoredSurfaces);
     this._createFamilies(authoredSurfaces);
   }
 
@@ -563,10 +518,14 @@ export class MaterialLibrary {
         emissiveIntensity: recipe.emissiveIntensity ?? 0,
       };
       const material = new THREE.MeshStandardMaterial(materialOptions);
-      const metersPerTile = images ? source.tile : recipe.metersPerTile;
+      const metersPerTile = source?.tile ?? recipe.metersPerTile;
       material.normalScale.setScalar(images ? source.normal : recipe.normalScale ?? 0.72);
-      if (images || WORLD_PROJECTED_STYLES.has(recipe.style)) {
-        applyWorldWeathering(material, metersPerTile);
+      if (source || WORLD_PROJECTED_STYLES.has(recipe.style)) {
+        applySurfaceWeathering(material, {
+          metersPerTile,
+          road: recipe.style === 'asphalt',
+          controls: this.surfaceWeathering,
+        });
       }
       material.userData.family = recipe.id;
       material.userData.surface = recipe.surface;
@@ -576,6 +535,34 @@ export class MaterialLibrary {
 
       this.materials.set(recipe.id, material);
       this.textureSets.set(recipe.id, textures);
+    }
+  }
+
+  installDistrictImages(id, images) {
+    if (this.disposed) return;
+    if (id === 'roadWear' || id === 'mineralWear') {
+      this.surfaceWeathering.install(id, images[0]);
+      return;
+    }
+    let authored;
+    for (const [family, source] of Object.entries(DISTRICT_SURFACE_FAMILIES)) {
+      if (source.image !== id) continue;
+      const material = this.get(family);
+      if (!material.userData.procedural) continue;
+      authored ??= createDistrictTextureSet(id, images);
+      const previous = this.textureSets.get(family);
+      for (const key of ['colorMap', 'normalMap', 'roughnessMap']) {
+        authored[key].anisotropy = previous[key].anisotropy;
+        previous[key].dispose();
+      }
+      this.textureSets.set(family, authored);
+      material.map = authored.colorMap;
+      material.normalMap = authored.normalMap;
+      material.roughnessMap = authored.roughnessMap;
+      material.color.setHex(source.tint);
+      material.normalScale.setScalar(source.normal);
+      material.userData.procedural = false;
+      material.needsUpdate = true;
     }
   }
 
@@ -614,6 +601,7 @@ export class MaterialLibrary {
       textures.normalMap.dispose();
       textures.roughnessMap.dispose();
     }
+    this.surfaceWeathering.dispose();
     this.materials.clear();
     this.textureSets.clear();
   }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RelayConsole } from './RelayConsole.js';
 import { createBoxCollider } from './WorldMath.js';
 
 const ROUTE = [
@@ -126,12 +127,13 @@ export class DistrictRoute {
       roughness: 0.67,
     }));
 
+    this.consoles = new RelayConsole(ROUTE);
     const points = ROUTE.map(routeLocation);
     this.relays = Object.freeze(points.slice(0, 3));
     this.extraction = points[3];
 
-    for (const location of ROUTE) {
-      this.buildConsole(location, world.colliders);
+    for (const [column, location] of ROUTE.entries()) {
+      this.buildConsole(location, world.colliders, column);
       this.paintRoute(location);
     }
     for (const [id, title, subtext, x, y, z, yaw, width] of SIGNS) {
@@ -166,7 +168,7 @@ export class DistrictRoute {
     parent.add(mesh);
   }
 
-  buildConsole(location, colliders) {
+  buildConsole(location, colliders, column) {
     const station = new THREE.Group();
     station.name = `route-console:${location.id}`;
     station.position.set(...location.console);
@@ -177,23 +179,16 @@ export class DistrictRoute {
       color: location.accent,
       toneMapped: false,
     }));
-    this.indicators.set(location.id, { material: indicator, accent: new THREE.Color(location.accent) });
-    this.box(station, this.casing, [0.88, 0.18, 0.65], [0, 0.09, 0]);
-    this.box(station, this.casing, [0.64, 1.27, 0.48], [0, 0.72, 0]);
-    this.box(station, this.hardware, [0.78, 0.59, 0.53], [0, 1.12, 0.06]);
-    this.box(station, this.casing, [0.59, 0.31, 0.05], [0, 1.16, 0.35]);
-    this.box(station, indicator, [0.49, 0.18, 0.023], [0, 1.17, 0.38]);
-    this.box(station, indicator, [0.44, 0.048, 0.027], [0, 0.78, 0.33]);
-    this.box(station, this.hardware, [0.04, 0.45, 0.04], [0.27, 1.57, -0.11]);
-    this.box(station, indicator, [0.08, 0.14, 0.07], [0.27, 1.82, -0.11]);
-    this.box(station, this.casing, [0.09, 0.47, 0.09], [0, 1.65, -0.15]);
+    this.indicators.set(location.id, { material: indicator, accent: new THREE.Color(location.accent), column });
+    this.consoles.install(station, column);
+    this.box(station, indicator, [0.077, 0.13, 0.067], [0.266, 1.793, -0.11]);
     if (location.id === 'service' || location.id === 'extraction') {
       for (const side of [-1, 1]) {
         this.box(station, this.hardware, [0.075, 0.74, 0.075], [side * 0.29, 1.65, -0.045]);
       }
     }
     if (location.id === 'extraction') {
-      this.box(station, this.hardware, [0.105, 1.15, 0.105], [0, 2.74, -0.08]);
+      this.box(station, this.hardware, [0.085, 2.08, 0.085], [0, 2.35, -0.08]);
       const beacon = this.own(new THREE.MeshBasicMaterial({ color: 0x284c3a, toneMapped: false }));
       this.box(station, this.casing, [0.3, 0.28, 0.3], [0, 3.3, -0.08]);
       this.box(station, beacon, [0.32, 0.14, 0.32], [0, 3.32, -0.08]);
@@ -343,7 +338,8 @@ export class DistrictRoute {
 
   setStatus(activeId, completedIds = []) {
     const completed = new Set(completedIds);
-    for (const [id, { material, accent }] of this.indicators) {
+    for (const [id, { material, accent, column }] of this.indicators) {
+      this.consoles.setMode(column, id === activeId ? 'ready' : completed.has(id) ? 'online' : 'idle');
       material.color.copy(accent).multiplyScalar(id === activeId ? 1 : completed.has(id) ? 0.54 : 0.23);
     }
     for (const [id, guides] of this.stageGuide) {
@@ -359,6 +355,7 @@ export class DistrictRoute {
 
   dispose() {
     this.routeRoot.removeFromParent();
+    this.consoles.dispose();
     this.markings.forEach((marks) => marks.dispose());
     this.plane.dispose();
     this.paintPlane.dispose();

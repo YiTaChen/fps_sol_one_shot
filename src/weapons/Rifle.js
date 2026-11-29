@@ -4,6 +4,7 @@ import { WEAPON_DEFINITIONS } from './Arsenal.js';
 import { ProjectileSystem } from './ProjectileSystem.js';
 import { buildVariantModel } from './VariantModel.js';
 import { acquireWeaponSurfaces, makeWeaponMark } from './WeaponSurfaces.js';
+import { finishFirstPersonHands } from './FirstPersonHands.js';
 
 const FORWARD = new THREE.Vector3();
 const RIGHT = new THREE.Vector3();
@@ -492,7 +493,10 @@ export class Rifle {
       this.inspectRemaining = 0;
       if (this.inspectionArms) {
         this.poseInspectionArms(0);
-        for (const { sleeve } of this.forearms) sleeve.scale.setScalar(1);
+      }
+      for (const { sleeve } of this.forearms) {
+        sleeve.scale.setScalar(1);
+        sleeve.visible = true;
       }
     }
     this.root.visible = this.enabled && !this.snapshot.scoped;
@@ -1049,17 +1053,21 @@ export class Rifle {
     });
     const glove = new THREE.MeshStandardMaterial({
       ...surfaces.fabric,
-      color: 0x88968d,
-      normalScale: new THREE.Vector2(0.48, 0.48),
+      name: 'Woven glove with suede reinforcement',
+      color: 0x8b9a94,
+      normalScale: new THREE.Vector2(0.24, 0.24),
       roughness: 0.92,
       metalness: 0,
+      vertexColors: true,
     });
     const sleeve = new THREE.MeshStandardMaterial({
       ...surfaces.fabric,
+      name: 'Tailored ripstop sleeve',
       color: 0x6a7c88,
-      normalScale: new THREE.Vector2(0.42, 0.42),
+      normalScale: new THREE.Vector2(0.27, 0.27),
       roughness: 0.92,
       metalness: 0,
+      vertexColors: true,
     });
     this._materials.push(
       gunmetal,
@@ -1729,6 +1737,10 @@ export class Rifle {
     leftThumbDistal.rotation.set(1.37, 0.1, -0.2);
     leftThumbDistal.name = 'left-thumb-distal';
     this.leftHand.add(leftThumbDistal);
+    finishFirstPersonHands({
+      rightArm, leftHand: this.leftHand, rightPalm, leftPalm,
+      rightCuff, leftCuff, rightSleeve, leftSleeve,
+    }, glove);
   }
 
   _syncSnapshot() {

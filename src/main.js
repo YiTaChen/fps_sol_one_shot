@@ -15,11 +15,12 @@ const options = {
 };
 
 try {
+  let game;
   const [authoredSurfaces, exchangeAsset] = await Promise.all([
-    loadDistrictSurfaceImages(),
+    loadDistrictSurfaceImages(2800, (id, images) => game?.installDistrictImages(id, images)),
     loadExchangeAsset(),
   ]);
-  const game = new Game(container, { ...options, authoredSurfaces, exchangeAsset });
+  game = new Game(container, { ...options, authoredSurfaces, exchangeAsset });
   document.getElementById("boot-loading")?.remove();
   game.start();
   window.__CINDERLINE__ = game;

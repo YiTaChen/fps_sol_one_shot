@@ -302,12 +302,12 @@ function addRoadWear(group) {
   const map = makeWearTexture();
   const material = new THREE.MeshStandardMaterial({
     map,
-    metalness: 0.23,
-    roughness: 0.27,
+    metalness: 0.025,
+    roughness: 0.49,
     alphaTest: 0.08,
     transparent: true,
     depthWrite: false,
-    opacity: 0.62,
+    opacity: 0.35,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,

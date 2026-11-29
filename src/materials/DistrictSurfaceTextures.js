@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 
 const SOURCE_URLS = {
+  roadWear: [new URL('./art/road-wear.webp', import.meta.url).href],
+  mineralWear: [new URL('./art/mineral-wear.webp', import.meta.url).href],
   mineral: [
     new URL('./art/mineral-color.webp', import.meta.url).href,
     new URL('./art/mineral-normal.webp', import.meta.url).href,
@@ -24,11 +26,11 @@ const SOURCE_URLS = {
 };
 
 export const DISTRICT_SURFACE_FAMILIES = Object.freeze({
-  concreteClean: { image: 'mineral', tint: 0xffffff, tile: 3.4, normal: 0.44 },
-  concreteAggregate: { image: 'mineral', tint: 0xd3c9bb, tile: 2.2, normal: 0.64 },
-  plasterOchre: { image: 'mineral', tint: 0xe3c398, tile: 3.9, normal: 0.48 },
-  plasterBlue: { image: 'mineral', tint: 0xa7c4d0, tile: 3.6, normal: 0.49 },
-  asphalt: { image: 'asphalt', tint: 0xffffff, tile: 3.2, normal: 0.59 },
+  concreteClean: { image: 'mineral', tint: 0xffffff, tile: 3.4, normal: 0.34 },
+  concreteAggregate: { image: 'mineral', tint: 0xd3c9bb, tile: 2.2, normal: 0.51 },
+  plasterOchre: { image: 'mineral', tint: 0xe9cdad, tile: 3.9, normal: 0.31 },
+  plasterBlue: { image: 'mineral', tint: 0xb4cbd3, tile: 3.6, normal: 0.34 },
+  asphalt: { image: 'asphalt', tint: 0xffffff, tile: 2.45, normal: 0.36 },
   rustedMetal: { image: 'corrugated', tint: 0xffffff, tile: 2.55, normal: 0.91 },
   brick: { image: 'brick', tint: 0xffffff, tile: 1.60, normal: 0.70 },
 });
@@ -41,11 +43,13 @@ async function decodeImage(url) {
   return image;
 }
 
-/** Resolve finished sets together so first-frame screenshots use complete PBR maps. */
-export async function loadDistrictSurfaceImages(timeoutMs = 2800) {
+/** Start with the available sets and notify the game when slower sets finish. */
+export async function loadDistrictSurfaceImages(timeoutMs = 2800, onDecoded) {
   const decoded = new Map();
   const requests = Object.entries(SOURCE_URLS).map(async ([id, urls]) => {
-    decoded.set(id, await Promise.all(urls.map(decodeImage)));
+    const images = await Promise.all(urls.map(decodeImage));
+    decoded.set(id, images);
+    onDecoded?.(id, images);
   });
   let timer;
   try {
@@ -53,7 +57,7 @@ export async function loadDistrictSurfaceImages(timeoutMs = 2800) {
       Promise.allSettled(requests),
       new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs); }),
     ]);
-    return new Map(decoded);
+    return decoded;
   } finally {
     clearTimeout(timer);
   }

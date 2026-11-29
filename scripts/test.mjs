@@ -211,6 +211,30 @@ async function main() {
       distance3(pausedPosition, afterPausedInput) < 0.01,
       'Player moved while simulation was paused',
     );
+    const tiers = await page.evaluate(() => {
+      const game = window.__CINDERLINE__;
+      const { renderer, composer } = game.rendering;
+      const results = [];
+      for (const quality of ['high', 'low', 'medium']) {
+        game.applyQuality(quality);
+        game.rendering.resize(320, 180);
+        game.renderFrame(0, 1);
+        const frame = renderer.info.render.frame;
+        const draws = renderer.info.render.calls;
+        game.renderFrame(0, 1);
+        results.push({
+          quality, draws,
+          hasDepthTexture: Boolean(composer.readBuffer.depthTexture),
+          stayedStill: renderer.info.render.frame === frame,
+          error: renderer.getContext().getError(),
+        });
+      }
+      game.rendering.resize();
+      return results;
+    });
+    assert(tiers.every(tier => tier.error === 0 && tier.draws > 0 && tier.stayedStill
+      && tier.hasDepthTexture === (tier.quality === 'high')), JSON.stringify(tiers));
+    pass('render presets and paused frame reuse', 'high, low and medium redraw on change and retain the paused frame');
     await page.evaluate(async () => {
       await window.__FPS_TEST__.resume();
       await window.__FPS_TEST__.step(2);

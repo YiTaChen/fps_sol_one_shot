@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { SSAOPass } from "three/addons/postprocessing/SSAOPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { resolveQuality } from "../core/Quality.js";
@@ -11,22 +10,19 @@ import { createDistrictScenery } from "./DistrictScenery.js";
 
 const _viewport = new THREE.Vector2();
 
-class ContactShadowPass extends SSAOPass {
+// Bloom spreads light over a wide area. Its blur pyramid can use fewer
+// pixels while the world, HUD, sight picture and final grade stay sharp.
+class DistrictBloomPass extends UnrealBloomPass {
   setSize(width, height) {
-    super.setSize(Math.max(1, Math.floor(width * 0.55)), Math.max(1, Math.floor(height * 0.55)));
-  }
-
-  render(renderer, writeBuffer, readBuffer) {
-    const uniforms = this.ssaoMaterial.uniforms;
-    uniforms.cameraProjectionMatrix.value.copy(this.camera.projectionMatrix);
-    uniforms.cameraInverseProjectionMatrix.value.copy(this.camera.projectionMatrixInverse);
-    super.render(renderer, writeBuffer, readBuffer);
+    const scale = this.bufferScale ?? 0.75;
+    super.setSize(Math.max(2, Math.round(width * scale)), Math.max(2, Math.round(height * scale)));
   }
 }
 
 export class RendererSystem {
   constructor(container, qualityName = "high") {
     this.container = container;
+    this.sizeRevision = 0;
     this.quality = resolveQuality(qualityName);
     this.scene = new THREE.Scene();
     this.scene.name = "CinderlineWorld";
@@ -54,6 +50,7 @@ export class RendererSystem {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.autoClear = false;
+    this.renderer.info.autoReset = false;
     this.renderer.domElement.id = "game-canvas";
     this.renderer.domElement.tabIndex = 0;
     this.container.appendChild(this.renderer.domElement);
@@ -83,7 +80,6 @@ export class RendererSystem {
     this.installAtmosphere();
     this.installPostProcessing();
     this.applyQuality(qualityName);
-    this.resize();
   }
 
   installExchange(scene) {
@@ -169,11 +165,7 @@ export class RendererSystem {
   installPostProcessing() {
     this.composer = new EffectComposer(this.renderer);
     this.renderPass = new RenderPass(this.scene, this.camera);
-    this.ssaoPass = new ContactShadowPass(this.scene, this.camera, 720, 405);
-    this.ssaoPass.kernelRadius = 5;
-    this.ssaoPass.minDistance = 0.0015;
-    this.ssaoPass.maxDistance = 0.055;
-    this.bloomPass = new UnrealBloomPass(
+    this.bloomPass = new DistrictBloomPass(
       new THREE.Vector2(1280, 720),
       0.165,
       0.38,
@@ -184,6 +176,9 @@ export class RendererSystem {
       uniforms: {
         tDiffuse: { value: null },
         pixelStep: { value: new THREE.Vector2() },
+        worldDepth: { value: null },
+        projectionScale: { value: new THREE.Vector2() },
+        clipRange: { value: new THREE.Vector2(this.camera.near, this.camera.far) },
         saturation: { value: 0.89 },
         contrast: { value: 1.06 },
         shadowTint: { value: new THREE.Color(0xa5bfed) },
@@ -229,9 +224,48 @@ export class RendererSystem {
           return extendedLuma < darkest || extendedLuma > brightest ? local : extended;
         }
 
+        #ifdef CONTACT_SHADING
+        uniform sampler2D worldDepth;
+        uniform vec2 projectionScale;
+        uniform vec2 clipRange;
+
+        vec3 viewPoint(vec2 uv) {
+          float depth = texture2D(worldDepth, uv).r;
+          float distance = clipRange.x * clipRange.y / mix(clipRange.y, clipRange.x, depth);
+          return vec3((uv * 2.0 - 1.0) * distance / projectionScale, -distance);
+        }
+
+        // On a flat plane these opposing directions cancel even at a grazing
+        // angle. A concave joint bends both rays towards the eye. Reject far
+        // samples so silhouettes against distant walls do not acquire halos.
+        float contactPair(vec3 center, vec3 eye, vec2 offset) {
+          vec3 a = viewPoint(vUv + offset) - center;
+          vec3 b = viewPoint(vUv - offset) - center;
+          float da = length(a), db = length(b);
+          vec3 bend = a / max(da, 0.0001) + b / max(db, 0.0001);
+          return max(0.0, dot(bend, eye) - 0.045)
+            * (1.0 - smoothstep(0.30, 0.85, max(da, db)));
+        }
+
+        float contactLight() {
+          vec3 center = viewPoint(vUv);
+          if (center.z < -36.0) return 1.0;
+          vec3 eye = normalize(-center);
+          vec2 radius = min(vec2(18.0) * pixelStep, 0.11 * projectionScale / -center.z);
+          float shade = contactPair(center, eye, vec2(radius.x, 0.0))
+                      + contactPair(center, eye, vec2(0.0, radius.y))
+                      + contactPair(center, eye, radius * 0.45)
+                      + contactPair(center, eye, radius * vec2(-0.45, 0.45));
+          return 1.0 - min(0.36, shade * 0.19) * smoothstep(-36.0, -20.0, center.z);
+        }
+        #endif
+
         void main() {
           vec4 source = texture2D(tDiffuse, vUv);
           vec3 filtered = resolveEdge(source.rgb);
+          #ifdef CONTACT_SHADING
+          filtered *= contactLight();
+          #endif
           float luminance = dot(filtered, luma);
           vec3 graded = mix(vec3(luminance), filtered, saturation);
           graded = (graded - 0.18) * contrast + 0.18;
@@ -247,8 +281,10 @@ export class RendererSystem {
         }
       `,
     });
+    // The grade writes directly to the screen. Keep the world's read buffer
+    // stable so its depth attachment can also be sampled by the grade.
+    this.colorGradePass.needsSwap = false;
     this.composer.addPass(this.renderPass);
-    this.composer.addPass(this.ssaoPass);
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(this.colorGradePass);
   }
@@ -262,7 +298,18 @@ export class RendererSystem {
     this.renderer.shadowMap.autoUpdate = this.quality.name === "high";
     this.renderer.shadowMap.needsUpdate = true;
     this.shadowFrame = 0;
-    this.ssaoPass.enabled = this.quality.name === "high";
+    const high = this.quality.name === "high";
+    const worldBuffer = this.composer.readBuffer;
+    if (Boolean(worldBuffer.depthTexture) !== high) {
+      worldBuffer.dispose();
+      worldBuffer.depthTexture = high
+        ? new THREE.DepthTexture(worldBuffer.width, worldBuffer.height, THREE.UnsignedIntType)
+        : null;
+      this.colorGradePass.uniforms.worldDepth.value = worldBuffer.depthTexture;
+      this.colorGradePass.material.defines = high ? { CONTACT_SHADING: 1 } : {};
+      this.colorGradePass.material.needsUpdate = true;
+    }
+    this.bloomPass.bufferScale = high ? 0.75 : 0.60;
     this.bloomPass.enabled = this.quality.name !== "low";
     this.bloomPass.strength = this.quality.name === "high" ? 0.165 : 0.11;
     const { shadowMap, fogFar } = this.quality;
@@ -292,6 +339,7 @@ export class RendererSystem {
     const { width: sceneWidth, height: sceneHeight } = this.composer.readBuffer;
     this.colorGradePass.uniforms.pixelStep.value.set(1 / sceneWidth, 1 / sceneHeight);
     this.ash.material.uniforms.pixelScale.value = Math.max(0.72, sceneHeight / 720);
+    this.sizeRevision += 1;
     return { width: _viewport.x, height: _viewport.y };
   }
 
@@ -314,8 +362,11 @@ export class RendererSystem {
     if (!this.renderer.shadowMap.autoUpdate && this.shadowFrame++ % 2 === 0) {
       this.renderer.shadowMap.needsUpdate = true;
     }
+    const projection = this.camera.projectionMatrix.elements;
+    this.colorGradePass.uniforms.projectionScale.value.set(projection[0], projection[5]);
+    this.renderer.info.reset();
     this.renderer.setRenderTarget(null);
-    this.composer.render();
+    this.composer.render(deltaSeconds);
     if (viewmodel) {
       this.renderer.clearDepth();
       this.renderer.render(this.viewScene, this.viewCamera);
@@ -349,7 +400,6 @@ export class RendererSystem {
     this.roadWear.dispose();
     this.environment.dispose();
     this.composer.dispose();
-    this.ssaoPass.dispose();
     this.bloomPass.dispose();
     this.colorGradePass.dispose();
     this.renderer.dispose();
