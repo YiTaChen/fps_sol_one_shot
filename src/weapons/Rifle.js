@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { normalizeCharacter } from '../characters/Characters.js';
 import { WEAPON_DEFINITIONS } from './Arsenal.js';
 import { ProjectileSystem } from './ProjectileSystem.js';
 import { buildVariantModel } from './VariantModel.js';
 import { acquireWeaponSurfaces, makeWeaponMark } from './WeaponSurfaces.js';
 import { createGlovedPalm, finishFirstPersonHands } from './FirstPersonHands.js';
+import { bindFirstPersonWings } from './FirstPersonWings.js';
 
 const FORWARD = new THREE.Vector3();
 const RIGHT = new THREE.Vector3();
@@ -348,6 +350,8 @@ export class Rifle {
     this.rightSleeve = null;
     this.leftSleeveMesh = null;
     this.forearms = [];
+    this.character = 'human';
+    this._wingBinding = null;
     this.inspectionArms = false;
     this._rng = new LocalRng('cinderline:weapon-spread');
     this._reloadFromEmpty = false;
@@ -484,6 +488,13 @@ export class Rifle {
     return true;
   }
 
+  setCharacter(id) {
+    this.character = normalizeCharacter(id);
+    if (!this.forearms.length) return;
+    if (this.character !== 'human') this._wingBinding ??= bindFirstPersonWings(this.forearms);
+    this._wingBinding?.set(this.character);
+  }
+
   setEnabled(enabled) {
     this.enabled = Boolean(enabled);
     if (!this.enabled) {
@@ -498,6 +509,7 @@ export class Rifle {
         sleeve.scale.setScalar(1);
         sleeve.visible = true;
       }
+      this._wingBinding?.pose(0, 0);
     }
     this.root.visible = this.enabled && !this.snapshot.scoped;
     this._syncSnapshot();
@@ -682,6 +694,7 @@ export class Rifle {
     }
     this._animateReload();
     this.poseInspectionArms(presentation);
+    this._wingBinding?.pose(presentation, this.ads);
     this._updateAimRay();
     this._syncSnapshot();
     this.root.visible = this.enabled && !this.snapshot.scoped;
@@ -1719,10 +1732,12 @@ export class Rifle {
       segment.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize());
       this.leftHand.add(segment);
     }
-    finishFirstPersonHands({
+    const gloves = finishFirstPersonHands({
       rightArm, leftHand: this.leftHand,
       rightCuff, leftCuff, rightSleeve, leftSleeve,
     }, glove);
+    this.forearms.forEach((arm, index) => { arm.glove = gloves[index]; });
+    this.setCharacter(this.character);
   }
 
   _syncSnapshot() {
@@ -1808,6 +1823,8 @@ export class Rifle {
     }
     this._disposers.length = 0;
     this.root.removeFromParent();
+    this._wingBinding?.dispose();
+    this._wingBinding = null;
     this.root.traverse((object) => {
       if (object.geometry) object.geometry.dispose();
     });

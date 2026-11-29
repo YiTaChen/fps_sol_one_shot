@@ -178,6 +178,7 @@ function mergeGlove(parent, material, dispose) {
   const glove = new THREE.Mesh(geometry, material);
   glove.name = parent.name === 'right-arm' ? 'tailored-right-glove' : 'tailored-left-glove';
   parent.add(glove);
+  return glove;
 }
 
 export function finishFirstPersonHands({ rightArm, leftHand, rightCuff, leftCuff, rightSleeve, leftSleeve }, glove) {
@@ -191,7 +192,8 @@ export function finishFirstPersonHands({ rightArm, leftHand, rightCuff, leftCuff
     original.dispose();
   }
   const disposed = new Set();
-  mergeGlove(rightArm, glove, disposed);
-  mergeGlove(leftHand, glove, disposed);
+  const rightGlove = mergeGlove(rightArm, glove, disposed);
+  const leftGlove = mergeGlove(leftHand, glove, disposed);
   for (const geometry of disposed) geometry.dispose();
+  return [rightGlove, leftGlove];
 }

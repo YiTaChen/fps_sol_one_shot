@@ -35,6 +35,14 @@ ship with the build. [Material provenance](artifacts/material-provenance.md)
 
 ## Gameplay
 
+Choose **Operator**, **Yellow Duck**, or **White Duck** on the start screen
+before deploying, opening the armory, or entering practice. The browser
+remembers your choice. Ducks hold equipment with their wings in first person;
+press **V** to see the full character and equipped weapon. Each new deployment
+shuffles the three appearances among patrols. Retrying keeps that patrol's cast.
+
+![Yellow duck, human operator and white duck in Ash Market](artifacts/demo/patrol-characters.webp)
+
 ### Relay Run
 
 Choose **Deploy** to restore the relays in Saffron Arcade, North Service and

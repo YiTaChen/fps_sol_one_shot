@@ -1,4 +1,5 @@
 import { ARMORY_STYLES, Armory } from "./Armory.js";
+import { characterSelect } from "./CharacterSelect.js";
 
 const CONTROL_FIELDS = `
   <h2 class="cl-setting-heading">Aim and camera</h2>
@@ -49,10 +50,43 @@ ${ARMORY_STYLES}
   background:linear-gradient(90deg, rgba(4,9,12,.96), rgba(4,9,12,.8) 27%, rgba(4,9,12,.15) 61%, transparent 85%),
     linear-gradient(0deg, rgba(4,9,12,.74), transparent 35%);
 }
-.cl-start .cl-panel { grid-template-columns:minmax(360px, 1fr) minmax(245px, .48fr); }
+.cl-start.is-visible { place-items:safe center; }
+.cl-start .cl-panel {
+  width:min(1210px, calc(100vw - 80px)); grid-template-columns:minmax(325px, 1fr) minmax(370px, 1.1fr);
+  grid-template-areas:"intro roster" "actions settings"; grid-template-rows:auto auto;
+  align-content:center; align-items:end; gap:22px clamp(32px,6vw,100px); padding:32px 0;
+}
+.cl-start-intro { grid-area:intro; }
+.cl-start .cl-button-row { grid-area:actions; align-self:start; }
+.cl-start .cl-btn { min-width:0; flex:1 1 42%; }
+.cl-start .cl-mission { margin:24px 0 0; }
+.cl-start .cl-record:not([hidden]) { margin:10px 4px 0 0; }
+.cl-character-select { grid-area:roster; min-width:0; margin:0; padding:0; border:0; }
+.cl-character-select legend {
+  color:#f3ece0; margin-bottom:12px; padding:0; font-size:11px; font-weight:800;
+  letter-spacing:.18em; text-shadow:0 1px 6px #060809;
+}
+.cl-character-cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.cl-character-card {
+  position:relative; min-width:0; cursor:pointer; overflow:hidden; display:flex; flex-direction:column;
+  border:1px solid #626966; background:#141e20; box-shadow:0 5px 18px #0004;
+}
+.cl-character-card input { position:absolute; width:1px; height:1px; opacity:0; }
+.cl-character-art { display:block; background:radial-gradient(ellipse at 46% 42%,#43504e,#212d2e 65%,#172123); }
+.cl-character-art img { display:block; width:100%; height:auto; }
+.cl-character-name {
+  display:flex; align-items:center; gap:7px; padding:10px 8px; border-top:1px solid #465050;
+  color:#dce4dd; font:bold clamp(10px,1vw,13px)/1.2 Arial,sans-serif; letter-spacing:.035em;
+}
+.cl-character-name::before { content:""; width:9px; height:9px; border:1px solid #94a09b; border-radius:50%; flex:none; }
+.cl-character-card:has(:checked) { border-color:var(--cl-accent); }
+.cl-character-card:has(:checked) .cl-character-name { background:#d9ad55; color:#111917; border-color:transparent; }
+.cl-character-card:has(:checked) .cl-character-name::before { border-color:#273129; background:#273129; box-shadow:inset 0 0 0 2px #d9ad55; }
+.cl-character-card:hover { border-color:#e6ce96; }
+.cl-character-card:has(:focus-visible) { outline:2px solid #fff0bc; outline-offset:3px; }
 .cl-start .cl-panel::before { display:none; }
 .cl-start .cl-title { font-size:clamp(68px, 9vw, 130px); line-height:.76; letter-spacing:-.07em; }
-.cl-start .cl-controls { align-self:end; padding:14px 16px; }
+.cl-start .cl-controls { grid-area:settings; align-self:start; padding:12px 15px; background:rgba(8,15,19,.73); }
 .cl-start .cl-controls[open] { background:rgba(8,15,19,.91); }
 .cl-start .cl-controls summary {
   color:var(--cl-ink); cursor:pointer; font-size:10px; font-weight:700; line-height:1.5; letter-spacing:.13em;
@@ -291,11 +325,19 @@ ${ARMORY_STYLES}
 .cl-kill-entry b { color:var(--cl-accent); margin-left:8px; }
 @keyframes cl-kill-in { 0%{opacity:0;transform:translateX(8px)} 9%,77%{opacity:1;transform:none} 100%{opacity:0} }
 .cl-pause-tip { position:absolute; left:50%; bottom:16px; transform:translateX(-50%); color:rgba(230,235,227,.45); font-size:8px; }
+@media (min-width:761px) and (max-width:860px) {
+  .cl-start .cl-panel { width:calc(100vw - 36px); grid-template-columns:minmax(294px,.9fr) minmax(330px,1fr); gap:18px 22px; }
+}
 @media (max-width: 760px) {
   .cl-panel { width:calc(100vw - 44px); grid-template-columns:1fr; gap:28px; align-content:center; }
   .cl-panel { padding:30px 0; } .cl-controls { display:none; } .cl-pause .cl-controls { display:block; }
-  .cl-start .cl-panel { grid-template-columns:1fr; }
-  .cl-start .cl-controls { display:block; max-width:340px; }
+  .cl-start .cl-panel { grid-template-columns:1fr; grid-template-areas:"intro" "roster" "actions" "settings";
+    width:min(485px, calc(100vw - 32px)); min-height:0; gap:17px; margin:auto; padding:24px 0; }
+  .cl-start .cl-controls { display:block; }
+  .cl-start .cl-mission { margin-top:13px; font-size:12px; line-height:1.5; }
+  .cl-start .cl-kicker { margin-bottom:10px; }
+  .cl-start .cl-title { font-size:60px; } .cl-start .cl-title small { margin-top:12px; }
+  .cl-character-cards { gap:6px; } .cl-character-name { font-size:10px; padding:8px 5px; gap:5px; }
   .cl-decoy { left:18px; } .cl-armory-hud { top:80px; left:18px; }
   .cl-utility-hud { bottom:76px; font-size:8px; }
   .cl-bottom-left{left:18px}.cl-bottom-right{right:18px} .cl-topbar{width:min(94vw,560px)}
@@ -407,18 +449,19 @@ export class UI {
     this.root.innerHTML = `
       <section class="cl-screen cl-start" data-screen="start" aria-label="Start screen">
         <div class="cl-panel">
-          <div>
+          <div class="cl-start-intro">
             <div class="cl-kicker">ASH MARKET</div>
             <h1 class="cl-title">CINDER<br>LINE<small>ONE SHOT</small></h1>
             <p class="cl-mission">Restore the district power network, use the service routes it opens, and reach Cross Street.</p>
             <div class="cl-record" data-highest-cleared hidden></div>
             <div class="cl-record" data-relay-record hidden></div>
-            <div class="cl-button-row">
-              <button class="cl-btn is-primary" data-action="start">Deploy</button>
-              <button class="cl-btn" data-action="sweep">Endless sweep</button>
-              <button class="cl-btn" data-action="armory-deploy">Armory</button>
-              <button class="cl-btn" data-action="range">Practice range</button>
-            </div>
+          </div>
+          ${characterSelect(this.context.state.characterId)}
+          <div class="cl-button-row">
+            <button class="cl-btn is-primary" data-action="start">Deploy</button>
+            <button class="cl-btn" data-action="sweep">Endless sweep</button>
+            <button class="cl-btn" data-action="armory-deploy">Armory</button>
+            <button class="cl-btn" data-action="range">Practice range</button>
           </div>
           <details class="cl-controls">
             <summary>Controls and settings</summary>
@@ -627,6 +670,12 @@ export class UI {
       button.addEventListener('click', handler);
       this.domListeners.push(() => button.removeEventListener('click', handler));
     });
+    const roster = this.root.querySelector('.cl-character-select');
+    const chooseCharacter = (event) => {
+      if (event.target.checked) emit(this.events, 'character:select', { id: event.target.value });
+    };
+    roster.addEventListener('change', chooseCharacter);
+    this.domListeners.push(() => roster.removeEventListener('change', chooseCharacter));
     this.root.querySelectorAll('[data-control]').forEach((input) => {
       const name = input.dataset.control;
       const update = () => {

@@ -114,6 +114,59 @@ function stepDirector(director, frames, present = false) {
   }
 }
 
+function checkCharacterCast(director, physics) {
+  const seed = 957;
+  const cast = (appearanceSeed) => {
+    director.reset(seed, { totalCount: 6, activeLimit: 3, appearanceSeed });
+    return director.enemies.map((enemy) => ({
+      skin: enemy.characterId,
+      spawn: enemy.spawnPosition.toArray(),
+      speed: enemy.moveSpeed,
+      weapon: enemy.weapon.id,
+    }));
+  };
+  const first = cast(11);
+  assert.deepEqual([...new Set(first.map((e) => e.skin))].sort(), ["human", "white-duck", "yellow-duck"]);
+  assert.deepEqual(cast(11), first, "same replay seed should reproduce the cast");
+  const next = cast(132);
+  assert.notDeepEqual(next.map((e) => e.skin), first.map((e) => e.skin));
+  const gameplay = (roster) => roster.map(({ spawn, speed, weapon }) => [spawn, speed, weapon]);
+  assert.deepEqual(gameplay(first), gameplay(next), "cosmetics changed game RNG");
+
+  const direction = new THREE.Vector3(0, 0, 1);
+  const origin = new THREE.Vector3();
+  for (const [index, enemy] of director.enemies.entries()) {
+    enemy.rig.root.position.set(index * 5, 0, 0);
+    enemy.rig.root.rotation.set(0, 0, 0);
+    enemy.rig.setGround(0);
+    if (enemy.characterId === "human") continue;
+    const ray = (x, y, z = -2, limit = 3) => physics.raycast(
+      origin.set(index * 5 + x, y, z), direction, limit,
+    );
+    assert.equal(ray(0, 1.54)?.hitZone, "head", "duck crown");
+    assert.equal(ray(0, 0.55)?.hitZone, "torso", "duck body");
+    assert.equal(ray(-0.178, 0.045)?.hitZone, "leg", "webbed foot");
+    assert.equal(ray(0, 0.04), null, "empty floor between feet");
+    assert.equal(ray(0.36, 1.72), null, "rounded crown's empty corner");
+    assert.equal(ray(0, 1.54, -0.46, 0.30)?.hitZone, "head", "short ray inside broad phase");
+    for (const weapon of ["precision", "sidearm", "melee", "pulse", "vesper"]) {
+      assert.ok(enemy.rig.setWeapon(weapon));
+      assert.equal(enemy.rig.rifle.children.length, 1);
+      assert.equal(enemy.rig.rifle.children[0].userData.weaponId, weapon);
+      enemy.rig.animate(STEP, 0.6, 0.7, true, 0, false, { airborne: true });
+      const held = enemy.rig.heldPosition(new THREE.Vector3());
+      assert.ok(held.toArray().every(Number.isFinite));
+      const muzzle = enemy.rig.muzzleWorld(new THREE.Vector3());
+      if (weapon === "precision") assert.ok(muzzle.distanceTo(held) > 0.5);
+    }
+  }
+  for (const enemy of director.enemies) director.applyDamage(enemy.id, 1000, "torso");
+  stepDirector(director, 300);
+  assert.equal(director.spawnedCount, 6);
+  assert.equal(new Set(director.enemies.slice(3).map((enemy) => enemy.characterId)).size, 3,
+    "reinforcements should draw from the same shuffled cast");
+}
+
 export function runEnemyAiContract() {
   const harness = createHarness();
   const { director, events, player } = harness;
@@ -233,6 +286,7 @@ export function runEnemyAiContract() {
   assert.equal(enemy.despawned, true, "corpse did not despawn after its linger time");
   assert.equal(enemy.rig.root.visible, false, "despawned corpse remained visible");
 
+  checkCharacterCast(director, harness.physics);
   director.dispose();
   return {
     coneDegrees: ENEMY_VISION_HALF_ANGLE_DEGREES,

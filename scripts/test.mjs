@@ -20,6 +20,7 @@ import { runDistrictRouteContract } from '../tests/district-route-contract.mjs';
 import { runArmoryContract, runBrowserArmoryContract, runPracticeContract } from '../tests/armory-contract.mjs';
 import { runThrowablesContract } from '../tests/throwables-contract.mjs';
 import { runArsenalContract } from '../tests/arsenal-contract.mjs';
+import { runCharacterContract } from '../tests/character-contract.mjs';
 
 const results = [];
 const startedAt = performance.now();
@@ -82,7 +83,7 @@ async function main() {
       initialEnemies.filter((enemy) => enemy.alive !== false).length >= 6,
       'Expected at least six living enemies at match initialization',
     );
-    pass('enemy population', `${initialEnemies.length} procedural soldiers`);
+    pass('enemy population', `${initialEnemies.length} patrol opponents`);
 
     await page.evaluate(async () => {
       const api = window.__FPS_TEST__;
@@ -540,6 +541,8 @@ async function main() {
     pass('browser armory and combat', '10 item images, zoom, purchases, shoulder equipment, scope, melee, and utility release');
     await runPracticeContract(page);
     pass('practice range and deployment', 'target hit, free equipment, safe return, and isolated economy');
+    await runCharacterContract(page);
+    pass('character selection and patrols', 'three model portraits, first-person and shoulder equipment, mixed patrol, and retry');
 
     const internalDiagnostics = await page.evaluate(
       () => window.__FPS_TEST__.diagnostics(),

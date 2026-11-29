@@ -17,7 +17,8 @@ import { MaterialLibrary } from "../materials/MaterialLibrary.js";
 import { PhysicsWorld } from "../physics/PhysicsWorld.js";
 import { PlayerController } from "../player/PlayerController.js";
 import { ShoulderCamera } from "../player/ShoulderCamera.js";
-import { createEnemySoldier } from "../enemies/EnemySoldier.js";
+import { createCharacterRig } from "../enemies/CharacterRig.js";
+import { normalizeCharacter, readCharacter, saveCharacter } from "../characters/Characters.js";
 import { RendererSystem } from "../rendering/RendererSystem.js";
 import { UI } from "../ui/UI.js";
 import { WEAPON_DEFINITIONS } from "../weapons/Arsenal.js";
@@ -192,6 +193,7 @@ export class Game {
       }),
     );
     this.state = {
+      characterId: readCharacter(),
       economy: this.economy.state,
       armoryAvailable: false,
       preDeployment: false,
@@ -309,10 +311,7 @@ export class Game {
       safeRadius: ENEMY_INITIAL_SAFE_RADIUS,
     });
     this.enemies.init(this.context);
-    this.playerAvatar = createEnemySoldier(-1, 0, this.enemies.sharedAssets);
-    this.playerAvatar.root.visible = false;
-    this.playerAvatar.setRenderDetail(true, false);
-    this.rendering.scene.add(this.playerAvatar.root);
+    this.syncCharacter();
     this.throwView = new THREE.Group();
     this.throwView.name = "utility-viewmodel";
     this.throwView.visible = false;
@@ -374,6 +373,11 @@ export class Game {
 
     this.unsubscribers.push(
       this.events.on("game:start", (event) => this.activateMatch(event?.mode, event?.armory)),
+      this.events.on("character:select", ({ id }) => {
+        if (this.state.phase !== "menu") return;
+        this.state.characterId = normalizeCharacter(id);
+        saveCharacter(this.state.characterId);
+      }),
       this.events.on("armory:open", () => this.openArmory()),
       this.events.on("armory:close", () => this.closeArmory()),
       this.events.on("armory:buy", ({ id }) => this.buyEquipment(id)),
@@ -412,12 +416,25 @@ export class Game {
     );
   }
 
+  syncCharacter() {
+    const id = this.state.characterId;
+    if (this.playerAvatar?.characterId === id) return;
+    this.playerAvatar?.dispose();
+    this.playerAvatar = createCharacterRig(-1, 0, this.enemies.sharedAssets, this.activeWeaponId, id);
+    this.playerAvatar.root.visible = false;
+    this.playerAvatar.setRenderDetail(true, false);
+    this.rendering.scene.add(this.playerAvatar.root);
+    for (const weapon of this.weaponInstances.values()) weapon.setCharacter(id);
+  }
+
   activateMatch(mode = "sweep", startInArmory = false) {
     if (this.state.phase === "playing" || this.state.phase === "armory") return;
     if (this.state.phase === "victory" || this.state.phase === "defeat") {
       this.applyRestart();
       return;
     }
+    this.syncCharacter();
+    this.appearanceSeed = crypto.getRandomValues(new Uint32Array(1))[0];
     this.state.mode = mode === "range" ? "range" : mode === "relay" && this.relayMission ? "relay" : "sweep";
     this.state.mission = this.state.mode === "relay" ? this.relayMission.state : null;
     const practice = this.state.mode === "range";
@@ -548,6 +565,7 @@ export class Game {
     this.state.armoryAvailable = true;
     this.effects.reset(this.state.seed);
     this.enemies.reset(this.state.seed, {
+      appearanceSeed: this.appearanceSeed,
       totalCount: this.state.requiredKills,
       activeLimit: ACTIVE_ENEMY_LIMIT,
       playerSpawn: this.player.spawnPosition,
@@ -576,6 +594,7 @@ export class Game {
       let weapon = this.weaponInstances.get(id);
       if (!weapon) {
         weapon = new Rifle(this.context, WEAPON_DEFINITIONS[id]);
+        weapon.setCharacter(this.state.characterId);
         weapon.setEnabled(false);
         this.weaponInstances.set(id, weapon);
       }
@@ -1264,6 +1283,7 @@ export class Game {
 
   stateSnapshot() {
     return {
+      characterId: this.state.characterId,
       phase: this.state.phase,
       mode: this.state.mode,
       range: this.state.range ? { ...this.state.range } : null,

@@ -1,6 +1,6 @@
 {
   "status": "passed",
-  "durationMs": 303054.975709,
+  "durationMs": 21727.177362000002,
   "results": [
     {
       "name": "physics step contract",
@@ -15,7 +15,7 @@
     {
       "name": "enemy AI contract",
       "status": "passed",
-      "detail": "±35°, 2.88s reaction, 102/240 hits"
+      "detail": "±35°, 2.88s reaction, 103/240 hits"
     },
     {
       "name": "local progression contract",
@@ -50,7 +50,7 @@
     {
       "name": "enemy population",
       "status": "passed",
-      "detail": "7 procedural soldiers"
+      "detail": "7 patrol opponents"
     },
     {
       "name": "start state",
@@ -158,6 +158,11 @@
       "detail": "target hit, free equipment, safe return, and isolated economy"
     },
     {
+      "name": "character selection and patrols",
+      "status": "passed",
+      "detail": "three model portraits, first-person and shoulder equipment, mixed patrol, and retry"
+    },
+    {
       "name": "console and page errors",
       "status": "passed",
       "detail": "none"
@@ -170,39 +175,39 @@
     "httpErrors": []
   },
   "gameDiagnostics": {
-    "frameCount": 93,
+    "frameCount": 96,
     "medianFrameMs": 50.00000074505806,
     "p95FrameMs": 250,
     "medianFps": 19.99999970197678,
-    "elapsedMs": 301460.60000000003,
+    "elapsedMs": 18685.5,
     "counters": {
-      "listeners": 85,
-      "enemies": 0,
+      "listeners": 86,
+      "enemies": 7,
       "particles": 0
     },
     "errors": [],
     "renderer": {
       "memory": {
-        "geometries": 448,
-        "textures": 99
+        "geometries": 476,
+        "textures": 103
       },
       "render": {
-        "frame": 3177,
-        "calls": 228,
-        "triangles": 386280,
+        "frame": 4144,
+        "calls": 348,
+        "triangles": 469937,
         "points": 510,
         "lines": 0
       }
     },
     "rendererInfo": {
       "memory": {
-        "geometries": 448,
-        "textures": 99
+        "geometries": 476,
+        "textures": 103
       },
       "render": {
-        "frame": 3177,
-        "calls": 228,
-        "triangles": 386280,
+        "frame": 4144,
+        "calls": 348,
+        "triangles": 469937,
         "points": 510,
         "lines": 0
       }

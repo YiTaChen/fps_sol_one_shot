@@ -5,6 +5,7 @@ import { BOOT_SOLE_PROFILE, LEG_DIMENSIONS, gaitRate, poseSoldierLeg } from './E
 import { createEnemyWardrobeGeometries, UNIFORMS } from './EnemyWardrobe.js';
 import { createSkinnedTrousers, createTrousersGeometry, trouserContactY } from './SoldierTrousers.js';
 import { WorldWeapons } from '../weapons/WorldWeapons.js';
+import { createDuckSharedAssets } from '../characters/DuckModel.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -609,6 +610,7 @@ export function createEnemySharedAssets() {
   ];
   const wardrobe = createEnemyWardrobeGeometries(geometries, mergeGeometryParts);
   const weapons = new WorldWeapons();
+  const ducks = createDuckSharedAssets();
 
   return {
     fabricMap,
@@ -622,7 +624,9 @@ export function createEnemySharedAssets() {
     geometries,
     wardrobe,
     weapons,
+    ducks,
     dispose() {
+      ducks.dispose();
       weapons.dispose();
       Object.values(geometries).forEach((geometry) => geometry.dispose());
       wardrobe.roles.forEach((role) => Object.values(role).forEach((geometry) => geometry.dispose()));

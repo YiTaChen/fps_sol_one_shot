@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import { createEnemySharedAssets, createEnemySoldier } from './EnemySoldier.js';
+import { createEnemySharedAssets } from './EnemySoldier.js';
+import { createCharacterRig } from './CharacterRig.js';
+import { CHARACTER_IDS } from '../characters/Characters.js';
+import { Rng } from '../core/Rng.js';
 import { WEAPON_DEFINITIONS } from '../weapons/Arsenal.js';
 
 export const EnemyState = Object.freeze({
@@ -297,6 +300,7 @@ export class EnemyDirector {
         alive: enemy.alive,
         health: enemy.health,
         weaponId: enemy.weapon.id,
+        characterId: enemy.characterId,
         magazine: enemy.magazine,
         state: enemy.state,
         position: enemy.rig.root.position,
@@ -402,6 +406,8 @@ export class EnemyDirector {
     this.spawnedCount = 0;
     this.reinforcementTimer = 0;
     this.placements = config.placements ?? null;
+    this.appearanceRng = new Rng(`${this.seed}:cast:${config.appearanceSeed ?? 0}`);
+    this.appearances = [];
 
     while (this.enemies.length) {
       const enemy = this.enemies.pop();
@@ -432,7 +438,11 @@ export class EnemyDirector {
     const visualStream = getRawStream(this.rngService, `enemy-visual:${id}`, this.seed);
     const visualVariant = randomInt(visualStream, 0, 4);
     const weapon = WEAPON_DEFINITIONS[PATROL_WEAPONS[id % PATROL_WEAPONS.length]];
-    const rig = createEnemySoldier(id, visualVariant, this.sharedAssets, weapon.id);
+    if (!this.appearances.length) {
+      this.appearances = this.appearanceRng.shuffle([...CHARACTER_IDS]);
+    }
+    const characterId = this.appearances.pop();
+    const rig = createCharacterRig(id, visualVariant, this.sharedAssets, weapon.id, characterId);
     rig.root.position.copy(spawn.position);
     rig.root.position.y += 0.015;
     rig.root.rotation.y = spawn.yaw;
@@ -452,6 +462,7 @@ export class EnemyDirector {
       rig,
       rng: enemyStream,
       visualVariant,
+      characterId,
       weapon,
       spawnPosition: spawn.position.clone(),
       spawnYaw: spawn.yaw,
@@ -524,7 +535,12 @@ export class EnemyDirector {
     this.enemies.push(enemy);
     this.spawnedCount += 1;
     if (typeof this.physics?.registerDynamic === 'function') {
+      // Ducks' bowed wings, broad cheeks, and webbed feet have visible gaps.
+      // Test their actual surfaces only after a cheap broad-phase intersection.
+      const halfWidth = rig.raycastBody ? 0.85 : 0.31;
+      const height = rig.raycastBody ? 1.97 : 1.88;
       const dynamicTarget = {
+        raycastSurface: rig.raycastBody,
         enemyId: id,
         object: rig.root,
         material: 'flesh',
@@ -533,8 +549,8 @@ export class EnemyDirector {
         },
         getBounds(target) {
           const position = rig.root.position;
-          target.min.set(position.x - 0.31, position.y, position.z - 0.31);
-          target.max.set(position.x + 0.31, position.y + 1.88, position.z + 0.31);
+          target.min.set(position.x - halfWidth, position.y, position.z - halfWidth);
+          target.max.set(position.x + halfWidth, position.y + height, position.z + halfWidth);
           return target;
         },
         hitZoneAt(point) {
@@ -804,7 +820,7 @@ export class EnemyDirector {
     const withinCone = forwardDot >= ENEMY_VISION_DOT;
     const visible = distance <= ENEMY_VISION_RANGE
       && withinCone
-      && this._lineOfSight(tmpOrigin, tmpTarget);
+      && this._lineOfSight(tmpOrigin, tmpTarget, enemy.id);
     enemy.canSeePlayer = visible;
 
     if (visible) {
@@ -864,7 +880,7 @@ export class EnemyDirector {
     enemy.aimPoint.addScaledVector(enemy.aimVelocity, dt);
   }
 
-  _lineOfSight(origin, target) {
+  _lineOfSight(origin, target, ignoreId) {
     if (this.visionOccluded?.(origin, target)) return false;
     tmpDirection.subVectors(target, origin);
     const fullDistance = tmpDirection.length();
@@ -872,7 +888,7 @@ export class EnemyDirector {
     tmpDirection.multiplyScalar(1 / fullDistance);
     tmpLineOrigin.copy(origin).addScaledVector(tmpDirection, 0.5);
     if (typeof this.physics?.lineOfSight === 'function') {
-      const result = this.physics.lineOfSight(tmpLineOrigin, target);
+      const result = this.physics.lineOfSight(tmpLineOrigin, target, ignoreId);
       if (typeof result === 'boolean') return result;
       if (result && typeof result.visible === 'boolean') return result.visible;
       if (result === null) return true;
@@ -882,7 +898,7 @@ export class EnemyDirector {
       const distance = tmpDirection.length();
       if (distance < 0.05) return true;
       tmpDirection.multiplyScalar(1 / distance);
-      const hit = this.physics.raycast(tmpLineOrigin, tmpDirection, distance, 0xffffffff);
+      const hit = this.physics.raycast(tmpLineOrigin, tmpDirection, distance, 0xffffffff, ignoreId);
       return !hit || hitDistance(hit, tmpLineOrigin) >= distance - 0.42;
     }
     return true;
@@ -1106,13 +1122,13 @@ export class EnemyDirector {
     tmpOrigin.y += 0.85;
 
     if (typeof this.physics?.raycast === 'function') {
-      const obstacle = this.physics.raycast(tmpOrigin, tmpDirection, step + 0.36, 0xffffffff);
+      const obstacle = this.physics.raycast(tmpOrigin, tmpDirection, step + 0.36, 0xffffffff, enemy.id);
       if (obstacle && hitDistance(obstacle, tmpOrigin) < step + 0.28) {
         tmpSide.set(-tmpDirection.z, 0, tmpDirection.x);
         if (random01(enemy.rng) < 0.5) tmpSide.multiplyScalar(-1);
         tmpPoint.copy(enemy.rig.root.position).addScaledVector(tmpSide, 0.5);
         tmpPoint.y += 0.85;
-        const sideHit = this.physics.raycast(tmpPoint, tmpSide, step + 0.46, 0xffffffff);
+        const sideHit = this.physics.raycast(tmpPoint, tmpSide, step + 0.46, 0xffffffff, enemy.id);
         if (!sideHit || hitDistance(sideHit, tmpPoint) > step + 0.32) {
           tmpDelta.copy(tmpSide).multiplyScalar(step * 0.82);
         } else {
@@ -1182,7 +1198,7 @@ export class EnemyDirector {
       if (targetDistance < 5) continue;
       tmpOrigin.copy(tmpPoint);
       tmpOrigin.y += 1.25;
-      const exposed = this._lineOfSight(tmpOrigin, this._playerPosition);
+      const exposed = this._lineOfSight(tmpOrigin, this._playerPosition, enemy.id);
       const providedScore = Number(candidate.score ?? 0);
       const score = distance + (exposed ? 6.5 : -2.5) - providedScore;
       if (score < bestScore) {
@@ -1239,7 +1255,7 @@ export class EnemyDirector {
       .normalize();
 
     const worldHit = typeof this.physics?.raycast === 'function'
-      ? this.physics.raycast(tmpMuzzle, tmpDirection, 80, 0xffffffff)
+      ? this.physics.raycast(tmpMuzzle, tmpDirection, 80, 0xffffffff, enemy.id)
       : null;
     const worldDistance = hitDistance(worldHit, tmpMuzzle);
     const playerDistance = tmpMuzzle.distanceTo(this._playerPosition);
@@ -1480,7 +1496,7 @@ export class EnemyDirector {
     }
     tmpOrigin.copy(enemy.rig.root.position);
     tmpOrigin.y += 1.25;
-    const groundHit = this.physics.raycast(tmpOrigin, tmpDown, 3.2, 0xffffffff);
+    const groundHit = this.physics.raycast(tmpOrigin, tmpDown, 3.2, 0xffffffff, enemy.id);
     const point = hitPoint(groundHit, tmpPoint);
     if (!point) return;
     const normalY = Number(groundHit?.normal?.y ?? groundHit?.face?.normal?.y ?? 1);
