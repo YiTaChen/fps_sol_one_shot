@@ -22,10 +22,10 @@ const characters = Object.freeze({
     modelHeight: 1.865, modelScale: 1, body: null,
   }),
   'yellow-duck': duck('yellow', 'Yellow Duck', {
-    crown: 1.782, standingHeight: 1.78, eye: 1.447, crouchingHeight: 1.40, crouchingEye: 1.10,
+    crown: 1.782, standingHeight: 1.78, eye: 1.32, crouchingHeight: 1.40, crouchingEye: 1.00,
   }),
   'white-duck': duck('white', 'White Duck', {
-    crown: 1.865, standingHeight: 1.86, eye: 1.466, crouchingHeight: 1.44, crouchingEye: 1.114,
+    crown: 1.865, standingHeight: 1.86, eye: 1.34, crouchingHeight: 1.44, crouchingEye: 1.014,
   }),
 });
 

@@ -104,10 +104,11 @@ function createDuckRig(id, assets, weaponId, definition) {
     const swing = Math.sin(Math.PI * (stance.swing ?? 0));
     const throwing = stance.throwProgress ?? 0;
     const oneWing = !weapon.supportGrip;
+    // Aim from the shoulder, so lifting sights leaves space beside the bill.
     rifle.position.set(
-      oneWing ? 0.39 : 0.115 + aim * 0.025,
-      0.80 + aim * 0.22 - reload * 0.08 - (stance.draw ?? 0) * 0.10 + throwing * 0.23 + swing * 0.13,
-      -0.52 - aim * 0.055 + recoil * 0.034 + Math.sin(throwing * Math.PI) * 0.19 - swing * 0.12,
+      oneWing ? 0.44 : 0.13 + aim * 0.25,
+      0.78 + aim * 0.16 - reload * 0.08 - (stance.draw ?? 0) * 0.08 + throwing * 0.22 + swing * 0.13,
+      -0.61 - aim * 0.15 + recoil * 0.034 + Math.sin(throwing * Math.PI) * 0.14 - swing * 0.12,
     );
     rifle.rotation.set(
       -0.12 + aim * 0.16 + recoil * 0.08 + reload * 0.28 + throwing * 0.58,
@@ -165,7 +166,9 @@ function createDuckRig(id, assets, weaponId, definition) {
       const tier = `${near}:${high}:${detailedWeapon}`;
       if (tier === detailTier) return;
       detailTier = tier;
-      for (const mesh of surfaces) mesh.castShadow = near;
+      for (const mesh of surfaces) {
+        mesh.castShadow = near && mesh.userData.smallShadowCaster !== false;
+      }
       weaponDetail = detailedWeapon;
       weaponShadow = near && high && detailedWeapon;
       updateWeaponDetail();
@@ -214,13 +217,12 @@ function createDuckRig(id, assets, weaponId, definition) {
       duck.body.position.set(waddle * 0.026, bob + Math.sin(stride * 0.6) * 0.004, 0);
       duck.body.scale.y = THREE.MathUtils.lerp(1, crouchedRatio, crouch);
       duck.body.rotation.set(-motion * 0.055 + hit * 0.11 + (stance.sliding ? 0.17 : 0), waddle * 0.035, -waddle * 0.065 + hit * 0.04);
-      // The head counterbalances the rolling breast; on each planted step
-      // the neck extends forward a little before the body catches up.
+      // Counter the body's waddle with a small nod so the face stays readable.
       duck.headAnchor.position.copy(headHome);
       const eyeHeight = THREE.MathUtils.lerp(body.standingEye, body.crouchingEye, crouch);
       duck.headAnchor.position.y += (eyeHeight / duck.body.scale.y - body.standingEye) / definition.modelScale;
-      duck.headAnchor.position.z -= Math.cos(2 * stride) * motion * 0.035;
-      duck.headAnchor.rotation.set(motion * 0.025 - recoil * 0.045, -waddle * 0.018, waddle * 0.045);
+      duck.headAnchor.position.z -= Math.cos(2 * stride) * motion * 0.011;
+      duck.headAnchor.rotation.set(motion * 0.017 - recoil * 0.033, -waddle * 0.012, waddle * 0.026);
       for (let i = 0; i < feet.length; i++) {
         const foot = feet[i];
         const step = Math.sin(stride + i * Math.PI) * motion;

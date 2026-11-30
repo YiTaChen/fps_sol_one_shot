@@ -116,8 +116,8 @@ export function bindFirstPersonWings(forearms) {
   if (!sharedWings) {
     sharedWings = {
       shapes: forearms.map((arm, i) => wingGeometry(arm, i === 0 ? 1 : -1)),
-      yellow: plumeMaterial('Buttercup plumage', 0xffcc45),
-      white: plumeMaterial('Ivory plumage', 0xf2f4ee),
+      yellow: plumeMaterial('Golden plumage', 0xf5bf3c),
+      white: plumeMaterial('Ivory plumage', 0xf6f3eb),
     };
   }
   owners++;

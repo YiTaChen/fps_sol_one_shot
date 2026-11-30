@@ -5,24 +5,41 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 
 const standaloneResources = new Map();
 const down = new THREE.Vector3(0, -1, 0);
-const wingLength = 0.71;
-const headJoint = [0, 1.075, -0.25];
+const wingLength = 0.66;
+const headJoint = [0, 1.037, -0.035];
 const tau = Math.PI * 2;
 
-// Horizontal slices of the breast and rump. The highest part of the back sits
-// behind the neck, and each section tapers toward the tail.
-const bodyProfile = [
-  [0.165, .012, .018, .10], [.18, .155, .23, .12], [.224, .29, .37, .12],
-  [.30, .394, .49, .13], [.395, .47, .585, .14], [.51, .504, .642, .15],
-  [.63, .507, .652, .15], [.745, .474, .608, .148], [.825, .424, .572, .126],
-  [.88, .360, .527, .097], [.925, .30, .471, .049], [.958, .250, .398, -.028],
-  [.982, .219, .328, -.109], [1.005, .204, .256, -.190], [1.033, .195, .222, -.232],
-  [1.063, .197, .217, -.26], [1.095, .214, .237, -.29], [1.13, .26, .277, -.315],
-  [1.17, .31, .327, -.34], [1.225, .354, .355, -.35], [1.307, .398, .389, -.356],
-  [1.405, .419, .409, -.357], [1.496, .412, .402, -.35], [1.579, .385, .377, -.339],
-  [1.655, .334, .336, -.326], [1.716, .258, .265, -.319], [1.754, .18, .181, -.312],
-  [1.777, .085, .092, -.308], [1.784, .003, .003, -.307],
+// From soles to crown, with flatter sides through the cheek and a modest
+// lower breast. The small shift of the crown toward the back reads in profile.
+const torsoJoin = .91;
+const faceJoin = 1.205;
+const bodySections = [
+  [.101, .007, .012, .035], [.112, .163, .143, .041], [.139, .286, .245, .039],
+  [.192, .366, .320, .031], [.272, .424, .365, .024], [.374, .468, .401, .020],
+  [.478, .503, .422, .016], [.596, .530, .442, .010], [.734, .548, .465, .003],
+  [.835, .559, .473, -.001], [torsoJoin, .561, .476, -.004],
+  [.986, .558, .477, -.011], [1.06, .552, .474, -.017], [1.13, .546, .470, -.025],
+  [faceJoin, .544, .468, -.031], [1.28, .543, .466, -.035], [1.359, .540, .459, -.036],
+  [1.444, .527, .443, -.031], [1.525, .502, .415, -.021], [1.605, .454, .371, -.006],
+  [1.669, .392, .308, .008], [1.719, .312, .243, .020], [1.752, .216, .172, .029],
+  [1.773, .114, .089, .031], [1.782, .003, .003, .031],
 ];
+
+// Interpolate the hand-authored profile without introducing a ring line at
+// the two skin boundaries. The authored endpoints are included verbatim.
+const bodyProfile = bodySections.flatMap((section, index) => {
+  const next = bodySections[index + 1];
+  if (!next) return [section];
+  const previous = bodySections[index - 1] ?? section;
+  const after = bodySections[index + 2] ?? next;
+  const middle = section.map((value, column) => {
+    if (column === 0) return (value + next[column]) * .5;
+    const left = (next[column] - previous[column]) / (next[0] - previous[0]);
+    const right = (after[column] - value) / (after[0] - section[0]);
+    return (value + next[column]) * .5 + (left - right) * (next[0] - section[0]) * .125;
+  });
+  return [section, middle];
+});
 
 function surface(rows, sides, point, reverse = false) {
   const vertices = [], indices = [];
@@ -89,18 +106,32 @@ function batch(geometries) {
 }
 
 function bodyPoint([y, rx, rz, z], angle) {
-  const front = Math.cos(angle);
-  return [Math.sin(angle) * rx * (1 + front * .08 * (1 - THREE.MathUtils.smoothstep(y, .75, 1.18))), y, z - rz * front];
+  const turn = Math.cos(angle);
+  const flank = Math.sin(angle);
+  const x = Math.sign(flank) * Math.abs(flank) ** .91 * rx;
+  const front = Math.sign(turn) * Math.abs(turn) ** .86;
+  return [x, y, z - rz * front];
+}
+
+function profileAt(y) {
+  const index = bodyProfile.findIndex(row => row[0] >= y);
+  const low = bodyProfile[index - 1], high = bodyProfile[index];
+  const progress = (y - low[0]) / (high[0] - low[0]);
+  return low.map((value, column) => THREE.MathUtils.lerp(value, high[column], progress));
 }
 
 function plumage(white) {
-  const vanilla = white ? 0xf3f3e9 : 0xffcf41;
-  const underside = new THREE.Color(white ? 0xd6dcd4 : 0xedab29);
+  const vanilla = white ? 0xf4f1e9 : 0xf3bb35;
+  const underside = new THREE.Color(white ? 0xdce8e9 : 0xe89a20);
+  const cheek = new THREE.Color(white ? 0xfff5e4 : 0xffd54e);
   const rows = bodyProfile;
-  const sides = 36;
+  const sides = 40;
   const skin = tint(surface(rows, sides, bodyPoint), vanilla, (c, x, y, z) => {
     const belly = 1 - THREE.MathUtils.smoothstep(y, .19, .75);
-    c.lerp(underside, .56 * belly + .08 * Math.max(0, z));
+    const front = THREE.MathUtils.smoothstep(-z, .13, .46);
+    const face = THREE.MathUtils.smoothstep(y, .91, 1.47);
+    c.lerp(underside, .59 * belly + .12 * Math.max(0, z));
+    c.lerp(cheek, .31 * front * face);
   });
   // Keep the same vertices and normals on the two sides of the hit-zone split.
   // The upper section flexes through its throat as the head bobs and turns.
@@ -113,37 +144,32 @@ function plumage(white) {
     part.setIndex(Array.from(skin.index.array.subarray(start * sides * 6, finish * sides * 6), i => i - first));
     return part;
   }
-  const seam = rows.findIndex(([y]) => y === .825);
-  const top = rows.findIndex(([y]) => y === 1.225);
+  const seam = rows.findIndex(([y]) => y === torsoJoin);
+  const top = rows.findIndex(([y]) => y === faceJoin);
   const torso = section(0, seam), neck = section(seam, top), head = section(top, rows.length - 1);
   skin.dispose();
   return { torso, neck, head };
 }
 
-// The tail emerges from the rump with two outer coverts and a raised centre tip.
+// A small curled feather peeks below the field kit. The body stays upright.
 function tail(white) {
-  const pieces = [];
-  for (const side of [-1, 1, 0]) {
-    const center = side === 0;
-    const rings = [[0,.015],[.14,.70],[.34,1],[.53,.98],[.72,.83],
-      [.84,.64],[.93,.47],[.978,.31],[.996,.135],[1,.003]];
-    pieces.push(tint(surface(rings, 18, ([t, r], a) => {
-      const x = side * (.108 + .041 * t);
-      const y = (center ? .632 : .58) + .115 * t + (center ? .151 : .105) * t * t;
-      const z = .40 + (center ? .65 : .553) * t;
-      return [x + Math.cos(a) * r * (center ? .171 : .143), y + Math.sin(a) * r * .094, z];
-    }, true), white ? (center ? 0xf1f3eb : 0xe5e9e1) : (center ? 0xffcf46 : 0xf3bb36)));
-  }
-  return pieces;
+  return [-1, 1].map(side => {
+    const rings = [[0, .02], [.17, .84], [.36, 1], [.57, .85], [.75, .65], [.91, .41], [1, .003]];
+    return tint(surface(rings, 14, ([t, r], a) =>
+      [side * (.07 + .021 * t) + Math.cos(a) * r * .114,
+        (white ? .286 + .13 * t : .425 + .146 * t) + Math.sin(a) * r * .074,
+        .28 + (white ? .245 : .27) * t], true),
+    white ? 0xecefe8 : 0xf3b83b);
+  });
 }
 
 // Sections cut across the entire bill. The upper ridge, lip crease and lower lobe
 // are one continuous surface, so the mouth stays closed at every viewing angle.
 function beak(white) {
-  const width = white ? 0.278 : 0.253;
-  const upper = new THREE.Color(white ? 0xe67d26 : 0xe78143);
-  const lower = new THREE.Color(white ? 0xc56324 : 0xcf6636);
-  const mouth = new THREE.Color(white ? 0x995020 : 0x9b4830);
+  const width = white ? .357 : .268;
+  const upper = new THREE.Color(white ? 0xf19135 : 0xe57a4f);
+  const lower = new THREE.Color(white ? 0xd5752f : 0xc85d3b);
+  const mouth = new THREE.Color(white ? 0xa34b24 : 0xa24536);
   // Extension from face, height above lip, colour.
   const contour = [
     [-0.12, -0.04, lower], [-0.09, 0.43, upper], [0, 0.74, upper],
@@ -156,13 +182,13 @@ function beak(white) {
   ];
   function vertex(u, extension, height) {
     const round = Math.sqrt(Math.max(0.0001, 1 - u * u));
-    const span = (white ? 0.373 : 0.356) * round ** 0.77;
-    const depth = (white ? 0.112 : 0.094) * round ** 1.35;
+    const span = (white ? .277 : .236) * round ** (white ? .70 : .95);
+    const depth = (white ? .161 : .114) * round ** 1.29;
     // The middle of the lip dips slightly in front, with narrow, upturned corners.
-    const smile = (white ? 0.041 : 0.023) * u * u * round;
-    const flare = 0.78 + 0.22 * Math.sin(Math.PI * Math.max(0, extension));
-    return [u * width * flare, 1.257 + smile + height * depth + 0.014 * extension * extension,
-      -0.692 + 0.09 * u * u - extension * span];
+    const smile = (white ? .065 : .068) * u * u * round;
+    const flare = .88 + .12 * Math.sin(Math.PI * Math.max(0, extension));
+    return [u * width * flare, (white ? 1.089 : 1.115) + smile + height * depth + .008 * extension ** 2,
+      -.496 + (white ? .043 : .068) * u * u - extension * span];
   }
   const sections = Array.from({ length: 29 }, (_, i) => Math.sin((i / 28 - 0.5) * Math.PI));
   const shell = surface(sections, contour.length, (u, a) => {
@@ -175,6 +201,7 @@ function beak(white) {
   }
   shell.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   const parts = [shell];
+  if (!white) return parts;
   for (const side of [-1, 1]) {
     const top = vertex(side * 0.37, 0.35, 0.968);
     top[1] += 0.0012;
@@ -186,35 +213,41 @@ function beak(white) {
 
 function eyes(white) {
   const parts = [];
-  for (const s of [-1, 1]) {
-    const y = white ? 1.466 : 1.447;
-    const yaw = -s * 0.73;
-    const eyeX = s * (white ? 0.269 : 0.28);
-    const eyeZ = white ? -0.663 : -0.656;
-    const r = white ? 0.078 : 0.069;
-    parts.push(oval([eyeX, y, eyeZ], [r, r * 1.12, 0.040], 0x1a151a, [0, yaw, 0], 20));
-    parts.push(oval([eyeX + s * 0.016 - 0.012, y + 0.029, eyeZ - 0.029],
-      [0.012, 0.011, 0.006], 0xffeed7, [0, yaw, 0], 12));
+  for (const side of [-1, 1]) {
+    const yaw = -side * .57;
+    const x = side * (white ? .297 : .309);
+    const y = white ? 1.34 : 1.32;
+    const z = white ? -.444 : -.443;
+    const lens = white ? [.083, .078, .029] : [.077, .086, .027];
+    parts.push(oval([x, y, z], lens, 0x100e15, [0, yaw, 0], 20));
+    if (!white) {
+      parts.push(oval([x + side * .009 - .010, y + .023, z - .022],
+        [.009, .009, .005], 0xffedd6, [0, yaw, 0], 12));
+    }
   }
   return parts;
 }
 
-function whiteExpression() {
-  const detail = [];
-  for (const s of [-1, 1]) {
-    const brow = pad([s * 0.275, 1.535, -0.658], [0.196, 0.077, 0.095],
-      0.038, 0xf5f6ed, [0.05, -s * 0.66, s * 0.20]);
-    detail.push(brow);
+function whiteLids() {
+  return [-1, 1].map(side => oval([side * .297, 1.407, -.426], [.126, .057, .070],
+    0xf8f6eb, [.04, -side * .55, side * .13], 20));
+}
+
+function whiteForelock() {
+  const parts = [];
+  // Two little swept crown feathers follow the same curl, with the longer one
+  // ending above the right brow. The smaller one falls into the crown.
+  for (const [offset, scale] of [[.064, .73], [0, 1]]) {
+    const rows = [[0, .01], [.15, .75], [.32, 1], [.55, .92], [.75, .65],
+      [.89, .42], [.97, .22], [1, .013]];
+    const curl = surface(rows, 16, ([length, radius], angle) => [
+      .119 + offset + .195 * length - .04 * length * length + Math.sin(angle) * radius * .075 * scale,
+      1.707 + .158 * scale * length,
+      -.112 + .075 * length - Math.cos(angle) * radius * .1 * scale,
+    ]);
+    parts.push(tint(curl, 0xf7f4eb));
   }
-  const tuftRows = [
-    [1.665, 0.043, -0.02, -0.137], [1.691, 0.080, -0.042, -0.140],
-    [1.727, 0.077, -0.066, -0.132], [1.756, 0.065, -0.096, -0.12],
-    [1.781, 0.050, -0.131, -0.106], [1.809, 0.035, -0.163, -0.09],
-    [1.839, 0.019, -0.183, -0.072], [1.867, 0.002, -0.190, -0.054],
-  ];
-  detail.push(tint(surface(tuftRows, 20, ([y, width, x, z], a) =>
-    [x + width * Math.sin(a), y, z - .291 - width * 0.83 * Math.cos(a)]), 0xf5f6f0));
-  return detail;
+  return parts;
 }
 
 // Wrap the shoulder webbing against the plumage, including the side where the
@@ -223,11 +256,7 @@ function strap(path, side, width, color) {
   const route = new THREE.SplineCurve(path.map(([angle, y]) => new THREE.Vector2(angle, y)));
   function onBody(t) {
     const { x: angle, y } = route.getPoint(t);
-    const i = bodyProfile.findIndex(row => row[0] >= y);
-    const a = bodyProfile[i - 1], b = bodyProfile[i];
-    const f = (y - a[0]) / (b[0] - a[0]);
-    const row = a.map((v, j) => THREE.MathUtils.lerp(v, b[j], f));
-    return new THREE.Vector3(...bodyPoint(row, angle * side));
+    return new THREE.Vector3(...bodyPoint(profileAt(y), angle * side));
   }
   const rows = Array.from({ length: 26 }, (_, i) => {
     const t = i / 25, p = onBody(t), { x: azimuth } = route.getPoint(t);
@@ -246,73 +275,74 @@ function strap(path, side, width, color) {
 }
 
 function pack() {
-  const shell = pad([0, 0, 0], [.64, .56, .33], .093, 0x282a39);
   const parts = [
-    shell,
-    pad([0,.058,.147], [.54,.325,.14], .056, 0x373b4d),
-    pad([0,-.139,.153], [.535,.155,.133], .045, 0x303546),
-    pad([0,.012,.217], [.464,.017,.012], .005, 0x191e2b),
-    pad([.177,-.008,.225], [.017,.054,.012], .005, 0xb2a17d, [0,0,-.18]),
+    pad([0, 0, 0], [.692, .805, .29], .115, 0x272d39),
+    pad([0, .117, .142], [.581, .458, .15], .074, 0x343d4c),
+    pad([0, -.217, .149], [.560, .177, .13], .051, 0x313644),
+    pad([0, -.077, .216], [.493, .016, .016], .006, 0x191e2a),
+    pad([.174, -.102, .225], [.015, .061, .013], .005, 0xc8a97a, [0, 0,-.19]),
+    pad([-.150, .146, .222], [.081, .043, .012], .007, 0x87917d),
+    pad([-.04, .404, .034], [.21, .064, .104], .027, 0x292c37),
   ];
   for (const piece of parts) {
-    piece.rotateX(-.83);
-    piece.translate(0,.910,.385);
+    piece.rotateX(-.08);
+    piece.translate(0, .933, .448);
   }
-  for (const s of [-1, 1]) {
-    parts.push(strap([[2.60,.854],[2.10,.915],[1.55,.913],[1.13,.813],
-      [1.21,.678],[1.78,.555],[2.5,.602]], s, .038, 0x343749));
+  for (const side of [-1, 1]) {
+    parts.push(strap([[2.64,1.212],[2.1,1.148],[1.58,1.095],[1.17,1.006],
+      [1.1,.817],[1.52,.646],[2.56,.661]], side, .043, 0x3e4149));
   }
   return parts;
 }
 
 function fieldBelt() {
-  const levels = [[.438,.463,.62,.142], [.451,.493,.648,.145],
-    [.467,.502,.655,.146], [.564,.528,.677,.151], [.579,.527,.675,.151], [.586,.506,.651,.151]];
-  const parts = [tint(surface(levels, 40, bodyPoint), 0x254773)];
+  const color = 0x284e79;
+  const y = .484;
+  const levels = [[.410,.003], [.424,.020], [.448,.036], [.535,.039], [.562,.019], [.574,.003]]
+    .map(([height, outset]) => {
+      const [, width, depth, center] = profileAt(height);
+      return [height, width + outset, depth + outset, center];
+    });
+  const parts = [tint(surface(levels, 40, bodyPoint), color)];
   for (const s of [-1, 1]) {
-    parts.push(strap([[.62,.535],[.79,.718],[1.15,.871],[1.6,.93],
-      [1.99,.872],[2.35,.714],[2.57,.54]], s, .043, 0x365b88));
+    parts.push(strap([[.64,.50],[.89,.691],[1.11,.898],[1.5,1.082],
+      [1.87,1.105],[2.31,.941],[2.58,.536]], s, .039, 0x436c90));
   }
-  for (const angle of [-1.04,-.50,.045,.59,1.13]) {
-    const [x,,z] = bodyPoint([.52,.507,.665,.148],angle);
-    const rot = [-.09,-angle,0];
-    parts.push(pad([x,.495,z], [.178,.203,.096], .021, 0x294c79, rot));
-    parts.push(pad([x+.035*Math.sin(angle),.548,z-.035*Math.cos(angle)],
-      [.180,.076,.049], .012, 0x365986,rot));
-    parts.push(oval([x+.061*Math.sin(angle),.525,z-.061*Math.cos(angle)],
-      [.012,.012,.006], 0x233a55,rot,8));
+  for (const [index, angle] of [-1.11, -.60, -.06, .48, 1.01].entries()) {
+    const outward = [Math.sin(angle), 0, -Math.cos(angle)];
+    const [x,,z] = bodyPoint(profileAt(y), angle);
+    const rotation = [-.075, -angle, 0];
+    parts.push(pad([x + .054 * outward[0], y, z + .054 * outward[2]],
+      [index === 2 ? .208 : .157, .230, .107], .026, color, rotation));
+    parts.push(pad([x + .092 * outward[0], y + .064, z + .092 * outward[2]],
+      [index === 2 ? .199 : .15, .077, .046], .018, 0x3c6588, rotation));
+    parts.push(oval([x + .118 * outward[0], y + .039, z + .118 * outward[2]],
+      [.012, .010, .006], 0x263f59, rotation, 8));
   }
   return parts;
 }
 
 function wing(side, white) {
-  // The down-axis runs from the shoulder to the tapered wingtip. A small outward camber
-  // keeps the silhouette round in profile when the tip swings in towards a weapon.
-  const rings = [[0,.012,0],[.045,.084,.02],[.13,.156,.053],[.24,.185,.067],
-    [.36,.167,.071],[.49,.123,.061],[.59,.075,.047],[.661,.047,.026],[.695,.022,.011],[wingLength,.002,0]];
-  const outer = white ? 0xe5eae5 : 0xf3be37;
-  const upper = white ? 0xf4f5ef : 0xffcf48;
-  const pieces = [tint(surface(rings, 24, ([d,r,offset],a) =>
-    [side*offset + Math.sin(a)*r*.76, -d, -Math.cos(a)*r], true), upper)];
-  // Three swept flight-feather tips follow the outer flank on a folded wing;
-  // the same articulated surface opens and cradles the equipped item.
-  for (const [i, span] of [.393,.457,.487].entries()) {
-    const rows = [[0,.02],[.12,.56],[.28,.94],[.45,1],[.67,.86],[.84,.58],[.95,.31],[1,.009]];
-    const vane = surface(rows, 14, ([t,r],a) => {
-      const d = .152 + span*t;
-      const back = (i-1)*.083*(1-.56*t) + .015*t;
-      const next = rings.findIndex(row => row[0] > d);
-      const lo = rings[next-1], hi = rings[next];
-      const f = (d-lo[0])/(hi[0]-lo[0]);
-      const radius = THREE.MathUtils.lerp(lo[1],hi[1],f);
-      const camber = THREE.MathUtils.lerp(lo[2],hi[2],f);
-      const z = back + .054*r*Math.sin(a);
-      const ridge = camber + .76 * radius * Math.sqrt(Math.max(0,1-(z/radius)**2));
-      return [side*(ridge - .008 + .024*r*Math.cos(a)), -d, z];
-    }, side > 0);
-    pieces.push(tint(vane, i===0 ? outer : upper));
-  }
-  return batch(pieces);
+  const profile = [
+    [0,.008,0], [.037,.099,.011], [.110,.169,.039], [.211,.192,.055],
+    [.320,.177,.060], [.423,.144,.052], [.505,.110,.039], [.567,.081,.027],
+    [.615,.057,.016], [.644,.029,.006], [wingLength,.002,0],
+  ];
+  const rings = profile.flatMap((row, index) => {
+    const next = profile[index + 1];
+    return next ? [row, row.map((v, column) => (v + next[column]) * .5)] : [row];
+  });
+  const highlight = new THREE.Color(white ? 0xe0eaec : 0xe7a92f);
+  const geometry = surface(rings, 32, ([distance, radius, offset], angle) => {
+    const front = -Math.cos(angle);
+    // Round coverts shape the trailing edge of the wing without adding a seam.
+    const coverts = Math.sin(25 * distance) * .036 * Math.sin(Math.PI * distance / wingLength);
+    const span = radius * (1 + front * .17) + coverts * Math.max(0, front) ** 2;
+    return [side * offset + Math.sin(angle) * radius * .68, -distance, front * span];
+  }, true);
+  return tint(geometry, white ? 0xf6f3eb : 0xf5bf3c, (color, x, y, z) => {
+    color.lerp(highlight, .48 * THREE.MathUtils.smoothstep(-y, .19, .66) + .20 * THREE.MathUtils.smoothstep(z, -.02, .12));
+  });
 }
 
 function foot(white) {
@@ -329,35 +359,36 @@ function foot(white) {
     [-0.122, 0.97], [-0.108, 0.83], [-0.088, 0.52], [-0.070, 0.11]];
   const web = surface(rings, outline.length, ([h, scale], a) => {
     const [x, z] = outline[Math.round(a * outline.length / tau) % outline.length];
-    return [x * scale * 1.24, h + Math.max(0, z) * 0.032, z * scale * 1.48 - 0.035];
+    return [x * scale * 1.24, (h + Math.max(0, z) * .032) * .75, z * scale * 1.42 - .055];
   }, true);
-  const toeColor = white ? 0xde8539 : 0xde7637;
+  const toeColor = white ? 0xdb8338 : 0xd76839;
   return batch([tint(web, toeColor),
-    oval([0, 0.025, 0.001], [0.053, 0.145, 0.058], white ? 0xcb7936 : 0xc76c4c)]);
+    oval([0, .006, -.020], [.069, .113, .075], white ? 0xc97333 : 0xc76b43)]);
 }
 
 function buildResources(id) {
   const white = characterDefinition(id).plumage === 'white';
   const { torso, neck, head } = plumage(white);
-  const headParts = [head, ...beak(white), ...(white ? whiteExpression() : [])];
-  const headGeometry = batch(headParts);
-  headGeometry.translate(...headJoint.map(x => -x));
+  const headGeometry = batch([head, ...(white ? whiteForelock() : [])]);
+  const billGeometry = batch([...beak(white), ...(white ? whiteLids() : [])]);
+  const eyeGeometry = batch(eyes(white));
+  for (const geometry of [headGeometry, billGeometry, eyeGeometry]) {
+    geometry.translate(-headJoint[0], -headJoint[1], -headJoint[2]);
+  }
   const positions = neck.attributes.position;
   const jointIndices = new Uint16Array(positions.count * 4);
   const weights = new Float32Array(positions.count * 4);
   for (let i = 0; i < positions.count; ++i) {
-    const headWeight = THREE.MathUtils.smoothstep(positions.getY(i), .825, 1.202);
+    const headWeight = THREE.MathUtils.smoothstep(positions.getY(i), torsoJoin, faceJoin);
     jointIndices[i * 4 + 1] = 1;
     weights[i * 4] = 1 - headWeight;
     weights[i * 4 + 1] = headWeight;
   }
   neck.setAttribute('skinIndex', new THREE.BufferAttribute(jointIndices, 4));
   neck.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
-  const eyeGeometry = batch(eyes(white));
-  eyeGeometry.translate(...headJoint.map(x => -x));
   const geometries = {
     body: batch([torso, ...tail(white), ...(white ? fieldBelt() : pack())]),
-    neck, head: headGeometry, eyes: eyeGeometry, leftWing: wing(-1, white),
+    neck, head: headGeometry, bill: billGeometry, eyes: eyeGeometry, leftWing: wing(-1, white),
     rightWing: wing(1, white), foot: foot(white),
   };
   return {
@@ -424,7 +455,7 @@ export function createDuckModel(id, assets) {
   headAnchor.position.set(...headJoint);
   const eyeAnchor = new THREE.Group();
   eyeAnchor.name = 'duck-eye-line';
-  eyeAnchor.position.set(0, (character.body.standingEye / character.modelScale) - headJoint[1], -.53 - headJoint[2]);
+  eyeAnchor.position.set(0, (character.body.standingEye / character.modelScale) - headJoint[1], -.469 - headJoint[2]);
   headAnchor.add(eyeAnchor);
   root.add(body);
   const trunkBone = new THREE.Bone();
@@ -451,24 +482,33 @@ export function createDuckModel(id, assets) {
   throat.boundingSphere = geo.neck.boundingSphere.clone();
   throat.boundingSphere.radius += .12;
   body.add(throat);
-  part(headAnchor, 'duck-face-and-bill', geo.head, 'head');
+  part(headAnchor, 'duck-crown', geo.head, 'head');
   root.scale.setScalar(character.modelScale);
-  part(headAnchor, 'polished-button-eyes', geo.eyes, 'head', shared.gloss);
+  const facialDetails = [
+    part(headAnchor, 'bill-and-lids', geo.bill, 'head'),
+    part(headAnchor, 'polished-button-eyes', geo.eyes, 'head', shared.gloss),
+  ];
+  // Small contact silhouettes alias at map resolution in the district. The
+  // head shell casts the silhouette while the features receive world shadows.
+  for (const detail of facialDetails) {
+    detail.castShadow = false;
+    detail.userData.smallShadowCaster = false;
+  }
   const leftWing = part(body, 'left-wing', geo.leftWing, 'arm');
   const rightWing = part(body, 'right-wing', geo.rightWing, 'arm');
   const leftFoot = part(root, 'left-webbed-foot', geo.foot, 'leg');
   const rightFoot = part(root, 'right-webbed-foot', geo.foot, 'leg');
-  leftWing.position.set(-.376, .774, -.068);
-  rightWing.position.set(.376, .774, -.068);
-  leftFoot.position.set(-.226, .16, .005);
-  rightFoot.position.set(.226, .16, .005);
+  leftWing.position.set(-.47, 1.045, -.082);
+  rightWing.position.set(.47, 1.045, -.082);
+  leftFoot.position.set(-.224, .120, -.013);
+  rightFoot.position.set(.224, .120, -.013);
   leftFoot.rotation.y = 0.12;
   rightFoot.rotation.y = -0.12;
   const delta = new THREE.Vector3();
   function setWingTarget(side, target) {
     const wingMesh = side < 0 ? leftWing : rightWing;
     if (target) delta.subVectors(target, wingMesh.position);
-    else delta.set(side * 0.026, -0.125, 0.705);
+    else delta.set(side * .145, -.562, .300);
     const length = Math.max(0.001, delta.length());
     wingMesh.scale.y = length / wingLength;
     wingMesh.quaternion.setFromUnitVectors(down, delta.multiplyScalar(1 / length));

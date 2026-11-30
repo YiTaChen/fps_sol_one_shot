@@ -148,7 +148,7 @@ function checkCharacterCast(director, physics) {
       origin.set(index * 5 + x * modelScale, y * modelScale, z * modelScale), direction, limit * modelScale,
     );
     assert.equal(enemy.collider.height, body.standingHeight);
-    const face = enemy.rig.bodyRoot.getObjectByName("duck-face-and-bill");
+    const face = enemy.rig.bodyRoot.getObjectByName("duck-crown");
     const checkPose = (height, eye) => {
       enemy.rig.root.updateMatrixWorld(true);
       const crown = new THREE.Box3().setFromObject(face, true).max.y;
@@ -156,7 +156,11 @@ function checkCharacterCast(director, physics) {
       assert.ok(Math.abs(crown - height) < 0.012, "rig crown differs from capsule");
     };
     checkPose(body.standingHeight, body.standingEye);
-    assert.equal(ray(0, 1.54)?.hitZone, "head", "duck head");
+    const forehead = ray(0, 1.54);
+    const bill = ray(0, 1.10);
+    assert.equal(forehead?.hitZone, "head", "duck head");
+    assert.equal(bill?.hitZone, "head", "projecting bill");
+    assert.ok(forehead.point.z - bill.point.z > 0.20 * modelScale, "bill hit moved inside the forehead");
     assert.equal(ray(0, 0.62)?.hitZone, "torso", "duck breast");
     assert.equal(ray(-0.224, 0.05)?.hitZone, "leg", "webbed foot");
     assert.equal(ray(0, 0.04), null, "empty floor between feet");

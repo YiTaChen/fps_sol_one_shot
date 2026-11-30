@@ -61,7 +61,8 @@ const portraits = {
     },
     x: 2.55, z: -4.9,
   },
-  duck: { create: createDuckModel, x: 3.65, z: -4.2 },
+  // A shallower turn keeps the far eye and both ends of the bill in frame.
+  duck: { create: createDuckModel, x: 2.72, z: -4.86 },
 };
 
 // One camera scale and ground line let the cards serve as a size comparison.
