@@ -1,6 +1,6 @@
 {
   "status": "passed",
-  "durationMs": 20675.376342,
+  "durationMs": 19872.632762,
   "results": [
     {
       "name": "physics step contract",
@@ -179,7 +179,7 @@
     "medianFrameMs": 50.00000074505806,
     "p95FrameMs": 250,
     "medianFps": 19.99999970197678,
-    "elapsedMs": 17520,
+    "elapsedMs": 15786.300000011921,
     "counters": {
       "listeners": 86,
       "enemies": 7,
@@ -188,26 +188,26 @@
     "errors": [],
     "renderer": {
       "memory": {
-        "geometries": 482,
-        "textures": 107
+        "geometries": 472,
+        "textures": 108
       },
       "render": {
-        "frame": 5080,
+        "frame": 4233,
         "calls": 357,
-        "triangles": 479969,
+        "triangles": 481113,
         "points": 510,
         "lines": 0
       }
     },
     "rendererInfo": {
       "memory": {
-        "geometries": 482,
-        "textures": 107
+        "geometries": 472,
+        "textures": 108
       },
       "render": {
-        "frame": 5080,
+        "frame": 4233,
         "calls": 357,
-        "triangles": 479969,
+        "triangles": 481113,
         "points": 510,
         "lines": 0
       }

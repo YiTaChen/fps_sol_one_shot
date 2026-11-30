@@ -238,24 +238,34 @@ export class RendererSystem {
         // On a flat plane these opposing directions cancel even at a grazing
         // angle. A concave joint bends both rays towards the eye. Reject far
         // samples so silhouettes against distant walls do not acquire halos.
-        float contactPair(vec3 center, vec3 eye, vec2 offset) {
+        float contactPair(vec3 center, vec3 eye, vec2 offset, float inverseFootprint) {
           vec3 a = viewPoint(vUv + offset) - center;
           vec3 b = viewPoint(vUv - offset) - center;
           float da = length(a), db = length(b);
           vec3 bend = a / max(da, 0.0001) + b / max(db, 0.0001);
+          // A large depth step over a short projected distance is an occluding
+          // silhouette. Fade the pair before it stamps an outline onto the face
+          // or wall behind it. Both distances are in view-space metres.
+          float span = max(da, db);
           return max(0.0, dot(bend, eye) - 0.045)
-            * (1.0 - smoothstep(0.30, 0.85, max(da, db)));
+            * (1.0 - smoothstep(1.1, 2.6, span * inverseFootprint))
+            * (1.0 - smoothstep(0.30, 0.85, span));
         }
 
         float contactLight() {
           vec3 center = viewPoint(vUv);
           if (center.z < -36.0) return 1.0;
           vec3 eye = normalize(-center);
-          vec2 radius = min(vec2(18.0) * pixelStep, 0.11 * projectionScale / -center.z);
-          float shade = contactPair(center, eye, vec2(radius.x, 0.0))
-                      + contactPair(center, eye, vec2(0.0, radius.y))
-                      + contactPair(center, eye, radius * 0.45)
-                      + contactPair(center, eye, radius * vec2(-0.45, 0.45));
+          float maxPixels = mix(7.0, 18.0, smoothstep(4.0, 10.0, -center.z));
+          vec2 radius = min(maxPixels * pixelStep, 0.11 * projectionScale / -center.z);
+          // The horizontal and vertical taps span the same world distance.
+          // Each diagonal spans 0.45 * sqrt(2) times as far.
+          float inverseFootprint = projectionScale.y / (-2.0 * center.z * radius.y);
+          float inverseDiagonal = inverseFootprint / (0.45 * sqrt(2.0));
+          float shade = contactPair(center, eye, vec2(radius.x, 0.0), inverseFootprint)
+                      + contactPair(center, eye, vec2(0.0, radius.y), inverseFootprint)
+                      + contactPair(center, eye, radius * 0.45, inverseDiagonal)
+                      + contactPair(center, eye, radius * vec2(-0.45, 0.45), inverseDiagonal);
           return 1.0 - min(0.36, shade * 0.19) * smoothstep(-36.0, -20.0, center.z);
         }
         #endif

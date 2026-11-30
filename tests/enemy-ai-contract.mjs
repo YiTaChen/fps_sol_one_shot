@@ -157,10 +157,23 @@ function checkCharacterCast(director, physics) {
     };
     checkPose(body.standingHeight, body.standingEye);
     const forehead = ray(0, 1.54);
-    const bill = ray(0, 1.10);
+    // The short and long bills have different lip heights. Probe the visible
+    // tip itself so a head-zone hit on the throat cannot pass as a bill hit.
+    const billMesh = enemy.rig.bodyRoot.getObjectByName("bill-and-lids");
+    const positions = billMesh.geometry.attributes.position;
+    let tipIndex = 0;
+    for (let i = 1; i < positions.count; i++) {
+      if (positions.getZ(i) < positions.getZ(tipIndex)) tipIndex = i;
+    }
+    const tip = billMesh.localToWorld(new THREE.Vector3().fromBufferAttribute(positions, tipIndex));
     assert.equal(forehead?.hitZone, "head", "duck head");
-    assert.equal(bill?.hitZone, "head", "projecting bill");
-    assert.ok(forehead.point.z - bill.point.z > 0.20 * modelScale, "bill hit moved inside the forehead");
+    // Cover the closed end and the curved upper surface beside it.
+    for (const height of [tip.y, tip.y + 0.002]) {
+      const bill = ray(0, height / modelScale);
+      assert.equal(bill?.hitZone, "head", "projecting bill");
+      assert.ok(bill.point.z < forehead.point.z && Math.abs(bill.point.z - tip.z) < 0.005,
+        "bill collision does not match its projecting tip");
+    }
     assert.equal(ray(0, 0.62)?.hitZone, "torso", "duck breast");
     assert.equal(ray(-0.224, 0.05)?.hitZone, "leg", "webbed foot");
     assert.equal(ray(0, 0.04), null, "empty floor between feet");
