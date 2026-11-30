@@ -131,6 +131,24 @@ export function runArsenalContract() {
     assert.equal(impacts.length, 2, 'Melee resolved more than one surface impact');
     assert.equal(impacts[1].penetrated, false, 'Melee penetrated an intervening surface');
 
+    const hands = pistol.weapon.forearms.map(({ glove }) => [glove.geometry, glove.material]);
+    let yellowMaterial;
+    for (const id of ['yellow-duck', 'white-duck', 'human']) {
+      pistol.weapon.setCharacter(id);
+      for (const [i, { glove, sleeve }] of pistol.weapon.forearms.entries()) {
+        if (id === 'human') {
+          assert.equal(glove.geometry, hands[i][0]);
+          assert.equal(glove.material, hands[i][1]);
+          assert.notEqual(sleeve.layers.mask, 0);
+        } else {
+          assert.notEqual(glove.geometry, hands[i][0]);
+          assert.equal(sleeve.layers.mask, 0);
+          if (id === 'yellow-duck') yellowMaterial = glove.material;
+          else assert.notEqual(glove.material, yellowMaterial);
+        }
+      }
+    }
+
     const distinctBounds = new Set();
     for (const id of Object.keys(WEAPON_DEFINITIONS)) {
       const { weapon } = makeWeapon(id);

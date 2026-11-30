@@ -16,6 +16,17 @@ work begins and remains the integration authority for the project.
 - Gameplay data is deterministic for a given seed. `Math.random()` is forbidden
   in `src/`; all variation comes from named streams owned by `RngService`.
 
+### Character scale
+
+`src/characters/Characters.js` lists the playable appearances used by the
+start screen and patrols. Use the equipped operator (about 1.86 m) and the
+street barriers (about 1 m) as visual references for a new species. Set its
+world scale and measure the crown, standing and crouching eye lines, and
+collision dimensions from the feet. Two appearances can share a rig and
+scale while retaining different measurements, as the ducks do with the
+white forelock. A species with a different anatomy needs its own model,
+equipment poses and first-person limbs.
+
 ## Dependency Direction
 
 Imports point down this list and never upward:

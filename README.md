@@ -38,11 +38,13 @@ ship with the build. [Material provenance](artifacts/material-provenance.md)
 Choose **Operator**, **Yellow Duck**, or **White Duck** on the start screen
 before deploying, opening the armory, or entering practice. The browser
 remembers your choice. Ducks hold equipment with their wings in first person;
-press **V** to see the full character and equipped weapon. Each new deployment
+press **V** to see the full character and equipped weapon. The camera can
+look over either shoulder when cover blocks one side. Each new deployment
 shuffles the three appearances among patrols. Retrying keeps that patrol's cast.
-The yellow duck stands about 0.89 m tall and the white duck about 0.93 m
-including its forelock. Their lower eye line and collision height make low
-counters useful cover for both players and patrols.
+The operator stands about 1.86 m tall in gear. The yellow duck is about
+1.13 m tall and the white duck reaches 1.18 m at the tip of its forelock.
+At a one-metre barrier, a standing duck can show its crown while its eyes
+are still behind cover. Crouching lowers both its head and its hit area.
 
 ![Yellow duck, human operator and white duck in Ash Market](artifacts/demo/patrol-characters.webp)
 

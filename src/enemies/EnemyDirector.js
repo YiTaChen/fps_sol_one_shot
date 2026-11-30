@@ -544,7 +544,7 @@ export class EnemyDirector {
     if (typeof this.physics?.registerDynamic === 'function') {
       // Ducks' bowed wings, broad cheeks, and webbed feet have visible gaps.
       // Test their actual surfaces only after a cheap broad-phase intersection.
-      const halfWidth = rig.raycastBody ? 0.72 : capsule.radius;
+      const halfWidth = rig.hitRadius ?? capsule.radius;
       const height = capsule.height + 0.10;
       const dynamicTarget = {
         raycastSurface: rig.raycastBody,

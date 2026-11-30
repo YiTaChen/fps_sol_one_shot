@@ -125,9 +125,8 @@ export function bindFirstPersonWings(forearms) {
     geometry: glove.geometry, material: glove.material, layers: sleeve.layers.mask,
   }));
   let visible = false;
-  const set = (character) => {
-    const material = character === 'yellow-duck' ? sharedWings.yellow
-      : character === 'white-duck' ? sharedWings.white : null;
+  const set = (plumage) => {
+    const material = plumage ? sharedWings[plumage] : null;
     visible = Boolean(material);
     forearms.forEach(({ glove, sleeve, cuff }, i) => {
       const geometry = visible ? sharedWings.shapes[i] : original[i].geometry;
@@ -154,7 +153,7 @@ export function bindFirstPersonWings(forearms) {
       }
     },
     dispose() {
-      set('human');
+      set(null);
       if (--owners !== 0) return;
       sharedWings.shapes.forEach((shape) => shape.dispose());
       sharedWings.yellow.dispose();

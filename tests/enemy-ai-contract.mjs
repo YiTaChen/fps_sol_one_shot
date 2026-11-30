@@ -10,7 +10,7 @@ import {
   EnemyState,
 } from "../src/enemies/EnemyDirector.js";
 import { PhysicsWorld } from "../src/physics/PhysicsWorld.js";
-import { characterBody } from "../src/characters/Characters.js";
+import { CHARACTER_IDS, characterDefinition, characterBody } from "../src/characters/Characters.js";
 
 const STEP = 1 / 60;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -118,7 +118,7 @@ function stepDirector(director, frames, present = false) {
 function checkCharacterCast(director, physics) {
   const seed = 957;
   const cast = (appearanceSeed) => {
-    director.reset(seed, { totalCount: 6, activeLimit: 3, appearanceSeed });
+    director.reset(seed, { totalCount: CHARACTER_IDS.length * 2, activeLimit: CHARACTER_IDS.length, appearanceSeed });
     return director.enemies.map((enemy) => ({
       skin: enemy.characterId,
       spawn: enemy.spawnPosition.toArray(),
@@ -127,7 +127,7 @@ function checkCharacterCast(director, physics) {
     }));
   };
   const first = cast(11);
-  assert.deepEqual([...new Set(first.map((e) => e.skin))].sort(), ["human", "white-duck", "yellow-duck"]);
+  assert.deepEqual(new Set(first.map((e) => e.skin)), new Set(CHARACTER_IDS));
   assert.deepEqual(cast(11), first, "same replay seed should reproduce the cast");
   const next = cast(132);
   assert.notDeepEqual(next.map((e) => e.skin), first.map((e) => e.skin));
@@ -140,20 +140,32 @@ function checkCharacterCast(director, physics) {
     enemy.rig.root.position.set(index * 5, 0, 0);
     enemy.rig.root.rotation.set(0, 0, 0);
     enemy.rig.setGround(0);
-    if (enemy.characterId === "human") continue;
-    const ray = (x, y, z = -2, limit = 3) => physics.raycast(
-      origin.set(index * 5 + x, y, z), direction, limit,
+    const definition = characterDefinition(enemy.characterId);
+    if (definition.rig !== "duck") continue;
+    const { body, modelScale } = definition;
+    // Probe anatomical landmarks in the mesh's authoring units from the front.
+    const ray = (x, y, z = -4, limit = 6) => physics.raycast(
+      origin.set(index * 5 + x * modelScale, y * modelScale, z * modelScale), direction, limit * modelScale,
     );
-    const body = characterBody(enemy.characterId);
     assert.equal(enemy.collider.height, body.standingHeight);
-    assert.ok(Math.abs(enemy.rig.eyeWorld(new THREE.Vector3()).y - body.standingEye) < 0.04);
-    assert.equal(ray(0, 0.77)?.hitZone, "head", "duck head");
-    assert.equal(ray(0, 0.31)?.hitZone, "torso", "duck breast");
-    assert.equal(ray(-0.112, 0.025)?.hitZone, "leg", "webbed foot");
-    assert.equal(ray(0, 0.02), null, "empty floor between feet");
-    assert.equal(ray(0.285, 0.84), null, "empty corner beside the crown");
-    assert.equal(ray(0, body.standingHeight + 0.04), null, "ray over the shorter duck");
-    assert.equal(ray(0, 0.77, -0.60, 0.51)?.hitZone, "head", "short ray inside broad phase");
+    const face = enemy.rig.bodyRoot.getObjectByName("duck-face-and-bill");
+    const checkPose = (height, eye) => {
+      enemy.rig.root.updateMatrixWorld(true);
+      const crown = new THREE.Box3().setFromObject(face, true).max.y;
+      assert.ok(Math.abs(enemy.rig.eyeWorld(new THREE.Vector3()).y - eye) < 0.006, "rig eye differs from camera");
+      assert.ok(Math.abs(crown - height) < 0.012, "rig crown differs from capsule");
+    };
+    checkPose(body.standingHeight, body.standingEye);
+    assert.equal(ray(0, 1.54)?.hitZone, "head", "duck head");
+    assert.equal(ray(0, 0.62)?.hitZone, "torso", "duck breast");
+    assert.equal(ray(-0.224, 0.05)?.hitZone, "leg", "webbed foot");
+    assert.equal(ray(0, 0.04), null, "empty floor between feet");
+    assert.equal(ray(0.57, 1.68), null, "empty corner beside the crown");
+    assert.equal(ray(0, (body.standingHeight + 0.04) / modelScale), null, "ray over the shorter duck");
+    assert.equal(ray(0, 1.54, -1.20, 1.02)?.hitZone, "head", "short ray inside broad phase");
+    for (let i = 0; i < 60; i++) enemy.rig.animate(STEP, 0, 0, false, 0, false, { crouch: 1 });
+    checkPose(body.crouchingHeight, body.crouchingEye);
+    for (let i = 0; i < 60; i++) enemy.rig.animate(STEP);
     for (const weapon of ["precision", "sidearm", "melee", "pulse", "vesper"]) {
       assert.ok(enemy.rig.setWeapon(weapon));
       assert.equal(enemy.rig.rifle.children.length, 1);
@@ -163,8 +175,8 @@ function checkCharacterCast(director, physics) {
       assert.ok(held.toArray().every(Number.isFinite));
       const muzzle = enemy.rig.muzzleWorld(new THREE.Vector3());
       if (weapon === "precision") {
-        const barrel = muzzle.distanceTo(held);
-        assert.ok(barrel > 0.28 && barrel < 0.38, "duck's held equipment uses its scale");
+        const barrel = muzzle.distanceTo(held) / modelScale;
+        assert.ok(barrel > 0.56 && barrel < 0.76, "duck's held equipment uses its scale");
       }
     }
   }
@@ -178,7 +190,7 @@ function checkCharacterCast(director, physics) {
   director._resolvePlayer();
   const clear = [];
   const unsubscribe = director.events.on("projectile:spawn", (shot) => clear.push(shot.clearShot));
-  for (const targetHeight of [1.35, 0.42]) {
+  for (const targetHeight of [build.standingHeight + 0.40, build.standingHeight * 0.48]) {
     shooter.aimPoint.copy(player.position).addScaledVector(UP, targetHeight);
     director._fire(shooter);
   }
@@ -192,8 +204,8 @@ function checkCharacterCast(director, physics) {
   }
   for (const enemy of director.enemies) director.applyDamage(enemy.id, 1000, "torso");
   stepDirector(director, 300);
-  assert.equal(director.spawnedCount, 6);
-  assert.equal(new Set(director.enemies.slice(3).map((enemy) => enemy.characterId)).size, 3,
+  assert.equal(director.spawnedCount, CHARACTER_IDS.length * 2);
+  assert.deepEqual(new Set(director.enemies.slice(CHARACTER_IDS.length).map((enemy) => enemy.characterId)), new Set(CHARACTER_IDS),
     "reinforcements should draw from the same shuffled cast");
 }
 

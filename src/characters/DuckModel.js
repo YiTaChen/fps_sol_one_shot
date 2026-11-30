@@ -1,10 +1,10 @@
 import * as THREE from 'three';
+import { characterDefinition } from './Characters.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const standaloneResources = new Map();
 const down = new THREE.Vector3(0, -1, 0);
-export const DUCK_WORLD_SCALE = 0.5;
 const wingLength = 0.71;
 const headJoint = [0, 1.075, -0.25];
 const tau = Math.PI * 2;
@@ -337,7 +337,7 @@ function foot(white) {
 }
 
 function buildResources(id) {
-  const white = id === 'white-duck';
+  const white = characterDefinition(id).plumage === 'white';
   const { torso, neck, head } = plumage(white);
   const headParts = [head, ...beak(white), ...(white ? whiteExpression() : [])];
   const headGeometry = batch(headParts);
@@ -412,7 +412,8 @@ class DuckThroat extends THREE.SkinnedMesh {
 }
 
 export function createDuckModel(id, assets) {
-  if (id !== 'yellow-duck' && id !== 'white-duck') throw new RangeError('Unknown duck model: ' + id);
+  const character = characterDefinition(id);
+  if (character.rig !== 'duck') throw new RangeError('Unknown duck model: ' + id);
   const shared = assets ? assets.get(id) : resourceFor(standaloneResources, id, 0);
   shared.count++;
   const root = new THREE.Group(), body = new THREE.Group(), headAnchor = new THREE.Bone();
@@ -423,7 +424,7 @@ export function createDuckModel(id, assets) {
   headAnchor.position.set(...headJoint);
   const eyeAnchor = new THREE.Group();
   eyeAnchor.name = 'duck-eye-line';
-  eyeAnchor.position.set(0, (id === 'white-duck' ? 1.466 : 1.447) - headJoint[1], -.53 - headJoint[2]);
+  eyeAnchor.position.set(0, (character.body.standingEye / character.modelScale) - headJoint[1], -.53 - headJoint[2]);
   headAnchor.add(eyeAnchor);
   root.add(body);
   const trunkBone = new THREE.Bone();
@@ -451,7 +452,7 @@ export function createDuckModel(id, assets) {
   throat.boundingSphere.radius += .12;
   body.add(throat);
   part(headAnchor, 'duck-face-and-bill', geo.head, 'head');
-  root.scale.setScalar(DUCK_WORLD_SCALE);
+  root.scale.setScalar(character.modelScale);
   part(headAnchor, 'polished-button-eyes', geo.eyes, 'head', shared.gloss);
   const leftWing = part(body, 'left-wing', geo.leftWing, 'arm');
   const rightWing = part(body, 'right-wing', geo.rightWing, 'arm');

@@ -191,17 +191,52 @@ export function runPhysicsStepContract() {
   {
     const world = createWorld();
     addBox(world, 'low-shelf', [1, 1.0, -1], [2.5, 1.12, 1]);
-    const controller = new PlayerController({ physics: world });
+    const input = { right: false, crouch: false };
+    const controller = new PlayerController({ physics: world, input });
+    const tick = (frames) => {
+      for (let i = 0; i < frames; i++) controller.fixedUpdate(1 / 60);
+    };
     for (const character of ['yellow-duck', 'white-duck', 'human']) {
       controller.setCharacter(character);
-      controller.teleport(new THREE.Vector3(0.5, 0, 0), 0);
-      for (let step = 0; step < 12; step++) controller._moveCapsule(new THREE.Vector3(0.1, 0, 0));
-      if (character === 'human') assert(controller.position.x < 0.67, 'restored operator passed under low shelf');
-      else assert(controller.position.x > 1.65, 'duck hit an invisible human-height obstruction');
+      controller.reset();
+      controller.teleport(new THREE.Vector3(0.3, 0, 0), 0);
+      input.right = true;
+      input.crouch = false;
+      tick(30);
+      assert(controller.position.x < 0.68, `${character} walked through the one-metre shelf standing`);
+      input.crouch = true;
+      tick(32);
+      if (character === 'human') {
+        assert(controller.position.x < 0.68, 'crouched operator fit below a one-metre shelf');
+      } else {
+        assert(controller.position.x > 1.25 && controller.position.x < 2.5, 'crouched duck did not enter');
+        input.crouch = false;
+        input.right = false;
+        tick(30);
+        assert(controller.crouched && controller.stanceHeight < 1, 'duck stood up inside the shelf');
+        input.right = true;
+        tick(100);
+        assert(controller.position.x > 3 && !controller.crouched && controller.stanceHeight > 1,
+          'duck did not stand once clear of the shelf');
+      }
     }
     controller.dispose();
   }
-  return { checks: 11, maxStepHeight: CAPSULE.maxStepHeight };
+  {
+    const world = createWorld();
+    world.addStatic({ id: 'overhead-ramp', kind: 'ramp', rampAxis: 'x', rampDirection: 1,
+      min: [-1, 1.0, -1], max: [1, 1.1, 1] });
+    const input = { crouch: true };
+    const controller = new PlayerController({ physics: world, input });
+    controller.setCharacter('yellow-duck');
+    controller.teleport(new THREE.Vector3(0, 0, 0), 0);
+    for (let i = 0; i < 45; i++) controller.fixedUpdate(1 / 60);
+    input.crouch = false;
+    for (let i = 0; i < 45; i++) controller.fixedUpdate(1 / 60);
+    assert(controller.crouched && controller.stanceHeight < 1, 'duck stood through the underside of a ramp');
+    controller.dispose();
+  }
+  return { checks: 12, maxStepHeight: CAPSULE.maxStepHeight };
 }
 
 const invokedDirectly =

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { normalizeCharacter } from '../characters/Characters.js';
+import { characterDefinition } from '../characters/Characters.js';
 import { WEAPON_DEFINITIONS } from './Arsenal.js';
 import { ProjectileSystem } from './ProjectileSystem.js';
 import { buildVariantModel } from './VariantModel.js';
@@ -489,10 +489,12 @@ export class Rifle {
   }
 
   setCharacter(id) {
-    this.character = normalizeCharacter(id);
+    const definition = characterDefinition(id);
+    this.character = definition.id;
     if (!this.forearms.length) return;
-    if (this.character !== 'human') this._wingBinding ??= bindFirstPersonWings(this.forearms);
-    this._wingBinding?.set(this.character);
+    const plumage = definition.rig === 'duck' ? definition.plumage : null;
+    if (plumage) this._wingBinding ??= bindFirstPersonWings(this.forearms);
+    this._wingBinding?.set(plumage);
   }
 
   setEnabled(enabled) {

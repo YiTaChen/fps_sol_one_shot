@@ -1,18 +1,46 @@
-export const CHARACTER_IDS = Object.freeze(['human', 'yellow-duck', 'white-duck']);
+// In-game yellow duck standing height in metres divided by its authored height.
+// The white forelock adds height at the same scale.
+const duckScale = 1.13 / 1.78;
 
-const yellowBody = Object.freeze({
-  standingHeight: 0.89, standingEye: 0.724, crouchingHeight: 0.70, crouchingEye: 0.55, radius: 0.285,
-});
-const whiteBody = Object.freeze({ ...yellowBody, standingHeight: 0.93, standingEye: 0.733, crouchingHeight: 0.72, crouchingEye: 0.557 });
-
-export function characterBody(id) {
-  if (id === 'yellow-duck') return yellowBody;
-  if (id === 'white-duck') return whiteBody;
-  return null;
+function duck(plumage, name, { crown, standingHeight, eye, crouchingHeight, crouchingEye }) {
+  return Object.freeze({
+    id: `${plumage}-duck`, name, rig: 'duck', plumage,
+    modelScale: duckScale, modelHeight: crown * duckScale,
+    body: Object.freeze({
+      standingHeight: standingHeight * duckScale,
+      standingEye: eye * duckScale,
+      crouchingHeight: crouchingHeight * duckScale,
+      crouchingEye: crouchingEye * duckScale,
+      radius: 0.57 * duckScale,
+    }),
+  });
 }
 
+const characters = Object.freeze({
+  human: Object.freeze({
+    id: 'human', name: 'Operator', rig: 'human', plumage: null,
+    modelHeight: 1.865, modelScale: 1, body: null,
+  }),
+  'yellow-duck': duck('yellow', 'Yellow Duck', {
+    crown: 1.782, standingHeight: 1.78, eye: 1.447, crouchingHeight: 1.40, crouchingEye: 1.10,
+  }),
+  'white-duck': duck('white', 'White Duck', {
+    crown: 1.865, standingHeight: 1.86, eye: 1.466, crouchingHeight: 1.44, crouchingEye: 1.114,
+  }),
+});
+
+export const CHARACTER_IDS = Object.freeze(Object.keys(characters));
+
 export function normalizeCharacter(id) {
-  return CHARACTER_IDS.includes(id) ? id : 'human';
+  return typeof id === 'string' && Object.hasOwn(characters, id) ? id : 'human';
+}
+
+export function characterDefinition(id) {
+  return characters[normalizeCharacter(id)];
+}
+
+export function characterBody(id) {
+  return characterDefinition(id).body;
 }
 
 const STORAGE_KEY = 'cinderline.character.v1';

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { normalizeCharacter } from '../characters/Characters.js';
+import { characterDefinition } from '../characters/Characters.js';
 import { createDuckModel } from '../characters/DuckModel.js';
 import { createEnemySoldier } from './EnemySoldier.js';
 
@@ -43,10 +43,15 @@ function supportPoints(geometry) {
   return points;
 }
 
-function createDuckRig(id, assets, weaponId, characterId) {
-  const duck = createDuckModel(characterId, assets.ducks);
+function createDuckRig(id, assets, weaponId, definition) {
+  const duck = createDuckModel(definition.id, assets.ducks);
+  const body = definition.body;
+  // A duck tucks its head as it crouches. Match both the crown and the eye
+  // line, including the taller crest on the white plumage.
+  const crouchedRatio = (body.crouchingHeight - body.crouchingEye)
+    / (definition.modelHeight - body.standingEye);
   const root = new THREE.Group();
-  root.name = id < 0 ? 'player-avatar' : `enemy-${characterId}-${id}`;
+  root.name = id < 0 ? 'player-avatar' : `enemy-${definition.id}-${id}`;
   if (id >= 0) Object.assign(root.userData, { enemyId: id, enemyRoot: true });
   const bodyRoot = duck.root;
   root.add(bodyRoot);
@@ -67,7 +72,7 @@ function createDuckRig(id, assets, weaponId, characterId) {
   let weaponShadow = false;
   let detailTier = '';
   const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.42, 22),
+    new THREE.CircleGeometry(0.84 * definition.modelScale, 22),
     new THREE.MeshBasicMaterial({ color: 0x070908, map: assets.contactMap, transparent: true, opacity: 0.34, depthWrite: false }),
   );
   shadow.name = 'duck-contact-shadow';
@@ -136,6 +141,8 @@ function createDuckRig(id, assets, weaponId, characterId) {
 
   const rig = {
     root, bodyRoot, rifle,
+    // The local envelope includes a bobbing bill, tail and extended wing at every yaw.
+    hitRadius: 1.44 * definition.modelScale,
     deathSide: 0, lastGroundY: 0,
     get weaponId() { return weapon?.root.userData.weaponId; },
     setWeapon(item) {
@@ -205,11 +212,13 @@ function createDuckRig(id, assets, weaponId, characterId) {
       bodyRoot.position.y = 0;
       bodyRoot.quaternion.identity();
       duck.body.position.set(waddle * 0.026, bob + Math.sin(stride * 0.6) * 0.004, 0);
-      duck.body.scale.y = 1 - crouch * 0.24;
+      duck.body.scale.y = THREE.MathUtils.lerp(1, crouchedRatio, crouch);
       duck.body.rotation.set(-motion * 0.055 + hit * 0.11 + (stance.sliding ? 0.17 : 0), waddle * 0.035, -waddle * 0.065 + hit * 0.04);
       // The head counterbalances the rolling breast; on each planted step
       // the neck extends forward a little before the body catches up.
       duck.headAnchor.position.copy(headHome);
+      const eyeHeight = THREE.MathUtils.lerp(body.standingEye, body.crouchingEye, crouch);
+      duck.headAnchor.position.y += (eyeHeight / duck.body.scale.y - body.standingEye) / definition.modelScale;
       duck.headAnchor.position.z -= Math.cos(2 * stride) * motion * 0.035;
       duck.headAnchor.rotation.set(motion * 0.025 - recoil * 0.045, -waddle * 0.018, waddle * 0.045);
       for (let i = 0; i < feet.length; i++) {
@@ -254,11 +263,14 @@ function createDuckRig(id, assets, weaponId, characterId) {
 }
 
 export function createCharacterRig(id, visualVariant, assets, weaponId = 'vesper', characterId = 'human') {
-  const kind = normalizeCharacter(characterId);
-  const rig = kind === 'human'
-    ? createEnemySoldier(id, visualVariant, assets, weaponId)
-    : createDuckRig(id, assets, weaponId, kind);
-  rig.characterId = kind;
-  rig.root.userData.characterId = kind;
+  const definition = characterDefinition(characterId);
+  let rig;
+  switch (definition.rig) {
+    case 'human': rig = createEnemySoldier(id, visualVariant, assets, weaponId); break;
+    case 'duck': rig = createDuckRig(id, assets, weaponId, definition); break;
+    default: throw new RangeError(`Missing character rig for ${definition.rig}`);
+  }
+  rig.characterId = definition.id;
+  rig.root.userData.characterId = definition.id;
   return rig;
 }

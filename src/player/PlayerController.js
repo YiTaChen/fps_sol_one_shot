@@ -205,6 +205,7 @@ export class PlayerController {
     this.options = { ...DEFAULTS, ...options };
     const { standingHeight, crouchingHeight, standingEye, crouchingEye, radius } = this.options;
     this.operatorBody = { standingHeight, crouchingHeight, standingEye, crouchingEye, radius };
+    this.standingCapsule = { height: standingHeight, radius };
     this.bodyScale = 1;
     this.sensitivity = 1;
     this.adsSensitivity = 0.65;
@@ -333,6 +334,8 @@ export class PlayerController {
     this.bodyScale = body.standingHeight / this.operatorBody.standingHeight;
     this.eyeHeight = this.crouched ? body.crouchingEye : body.standingEye;
     this.stanceHeight = this.crouched ? body.crouchingHeight : body.standingHeight;
+    this.standingCapsule.height = body.standingHeight;
+    this.standingCapsule.radius = body.radius;
     this.capsule.radius = body.radius;
     this.capsule.height = this.stanceHeight;
     this.capsule.halfHeight = this.stanceHeight * 0.5;
@@ -799,6 +802,8 @@ export class PlayerController {
 
   _canStand() {
     if (!this.crouched && this.stanceHeight > this.options.standingHeight - 0.04) return true;
+    // The capsule catches shelf edges; the upward ray also sees sloped surfaces.
+    if (this.physics?.capsuleClear?.(this.position, this.standingCapsule) === false) return false;
     if (!this.physics || typeof this.physics.raycast !== 'function') return true;
     RAY_ORIGIN.copy(this.position).addScaledVector(UP, this.stanceHeight - 0.08);
     const clearance = this.options.standingHeight - this.stanceHeight + 0.1;

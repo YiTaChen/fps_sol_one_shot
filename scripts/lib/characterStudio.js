@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CHARACTER_IDS, characterDefinition } from '../../src/characters/Characters.js';
 import { createDuckModel } from '../../src/characters/DuckModel.js';
 import { createEnemySharedAssets, createEnemySoldier } from '../../src/enemies/EnemySoldier.js';
 import { createArmoryEnvironment } from '../../src/ui/ArmoryPreview.js';
@@ -50,21 +51,33 @@ const halfWidth = halfHeight * width / height;
 const camera = new THREE.OrthographicCamera(-halfWidth, halfWidth, halfHeight, -halfHeight, 0.1, 20);
 const assets = createEnemySharedAssets();
 
+const portraits = {
+  human: {
+    create() {
+      const model = createEnemySoldier(-1, 0, assets);
+      model.contactShadow.visible = false;
+      model.setRenderDetail(true, true);
+      return model;
+    },
+    x: 2.55, z: -4.9,
+  },
+  duck: { create: createDuckModel, x: 3.65, z: -4.2 },
+};
+
+// One camera scale and ground line let the cards serve as a size comparison.
+const operatorHeight = characterDefinition('human').modelHeight;
+const tallestHeight = Math.max(...CHARACTER_IDS.map(id => characterDefinition(id).modelHeight));
+camera.zoom = operatorHeight / tallestHeight;
+camera.updateProjectionMatrix();
+const centerY = 0.91 / camera.zoom;
+
 window.renderCharacterPortrait = function (id) {
-  const model = id === 'human' ? createEnemySoldier(-1, 0, assets) : createDuckModel(id);
-  if (id === 'human') {
-    model.contactShadow.visible = false;
-    model.setRenderDetail(true, true);
-  }
-  // Keep the feet on the card's baseline and turn the ducks far enough to
-  // show the bill and tail on either side of the head and back.
-  const duck = id !== 'human';
-  camera.zoom = duck ? 1.42 : 1;
-  const centerY = duck ? 0.64 : 0.91;
-  camera.position.set(duck ? 3.65 : 2.55, centerY + 1.14, duck ? -4.2 : -4.9);
+  const character = characterDefinition(id);
+  const portrait = portraits[character.rig];
+  const model = portrait.create(character.id);
+  camera.position.set(portrait.x, centerY + 1.14, portrait.z);
   camera.lookAt(0, centerY, 0);
-  camera.updateProjectionMatrix();
-  floor.scale.setScalar(duck ? 0.77 : 1);
+  floor.scale.setScalar(character.modelHeight / operatorHeight);
   scene.add(model.root);
   try {
     renderer.render(scene, camera);

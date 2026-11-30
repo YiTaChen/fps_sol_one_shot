@@ -542,7 +542,7 @@ async function main() {
     await runPracticeContract(page);
     pass('practice range and deployment', 'target hit, free equipment, safe return, and isolated economy');
     await runCharacterContract(page);
-    pass('character selection and patrols', 'three model portraits, first-person and shoulder equipment, mixed patrol, and retry');
+    pass('character selection and patrols', 'roster portraits and heights, first-person and shoulder equipment, mixed patrol, and retry');
 
     const internalDiagnostics = await page.evaluate(
       () => window.__FPS_TEST__.diagnostics(),

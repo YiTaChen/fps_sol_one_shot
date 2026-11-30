@@ -78,6 +78,7 @@ ${ARMORY_STYLES}
   display:flex; align-items:center; gap:7px; padding:10px 8px; border-top:1px solid #465050;
   color:#dce4dd; font:bold clamp(10px,1vw,13px)/1.2 Arial,sans-serif; letter-spacing:.035em;
 }
+.cl-character-name small { text-transform:none; display:block; font-size:10px; font-weight:500; margin-top:3px; letter-spacing:.025em; }
 .cl-character-name::before { content:""; width:9px; height:9px; border:1px solid #94a09b; border-radius:50%; flex:none; }
 .cl-character-card:has(:checked) { border-color:var(--cl-accent); }
 .cl-character-card:has(:checked) .cl-character-name { background:#d9ad55; color:#111917; border-color:transparent; }
