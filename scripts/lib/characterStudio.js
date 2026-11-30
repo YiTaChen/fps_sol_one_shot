@@ -48,8 +48,6 @@ scene.add(floor);
 const halfHeight = 1.045;
 const halfWidth = halfHeight * width / height;
 const camera = new THREE.OrthographicCamera(-halfWidth, halfWidth, halfHeight, -halfHeight, 0.1, 20);
-camera.position.set(2.55, 2.05, -4.9);
-camera.lookAt(0, 0.91, 0);
 const assets = createEnemySharedAssets();
 
 window.renderCharacterPortrait = function (id) {
@@ -58,6 +56,15 @@ window.renderCharacterPortrait = function (id) {
     model.contactShadow.visible = false;
     model.setRenderDetail(true, true);
   }
+  // Keep the feet on the card's baseline and turn the ducks far enough to
+  // show the bill and tail on either side of the head and back.
+  const duck = id !== 'human';
+  camera.zoom = duck ? 1.42 : 1;
+  const centerY = duck ? 0.64 : 0.91;
+  camera.position.set(duck ? 3.65 : 2.55, centerY + 1.14, duck ? -4.2 : -4.9);
+  camera.lookAt(0, centerY, 0);
+  camera.updateProjectionMatrix();
+  floor.scale.setScalar(duck ? 0.77 : 1);
   scene.add(model.root);
   try {
     renderer.render(scene, camera);

@@ -1,5 +1,16 @@
 export const CHARACTER_IDS = Object.freeze(['human', 'yellow-duck', 'white-duck']);
 
+const yellowBody = Object.freeze({
+  standingHeight: 0.89, standingEye: 0.724, crouchingHeight: 0.70, crouchingEye: 0.55, radius: 0.285,
+});
+const whiteBody = Object.freeze({ ...yellowBody, standingHeight: 0.93, standingEye: 0.733, crouchingHeight: 0.72, crouchingEye: 0.557 });
+
+export function characterBody(id) {
+  if (id === 'yellow-duck') return yellowBody;
+  if (id === 'white-duck') return whiteBody;
+  return null;
+}
+
 export function normalizeCharacter(id) {
   return CHARACTER_IDS.includes(id) ? id : 'human';
 }

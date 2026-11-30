@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { CHARACTER_IDS, normalizeCharacter } from '../src/characters/Characters.js';
+import { CHARACTER_IDS, characterBody, normalizeCharacter } from '../src/characters/Characters.js';
 
 export async function runCharacterContract(page) {
   assert.equal(normalizeCharacter('retired-operator'), 'human');
@@ -28,13 +28,31 @@ export async function runCharacterContract(page) {
       api.setInput({});
       const equipped = [game.playerAvatar.characterId, game.rifle.character, game.playerAvatar.weaponId];
       const visible = game.shoulderCamera.active && game.playerAvatar.root.visible;
+      const measure = () => ({
+        eye: game.player.eyePosition.y - game.player.position.y,
+        body: game.player.capsule.height,
+        enemyTarget: game.enemies._playerHeight,
+      });
+      const standing = measure();
+      api.setInput({ ControlLeft: true });
+      await api.step(40);
+      const crouched = measure();
+      api.setInput({});
       await api.restart();
-      return { selected: api.state().characterId, equipped, visible, first, retry: roster(), resetRig: game.rifle.character };
+      return { selected: api.state().characterId, equipped, visible, first, retry: roster(), resetRig: game.rifle.character,
+        standing, crouched, restartEye: game.player.eyeHeight };
     });
     assert.equal(result.selected, id);
     assert.deepEqual(result.equipped, [id, id, 'sidearm']);
     assert(result.visible);
     assert.equal(result.resetRig, id);
+    const body = characterBody(id) ?? { standingHeight: 1.78, crouchingHeight: 1.16, standingEye: 1.66, crouchingEye: 1.04 };
+    assert(Math.abs(result.standing.eye - body.standingEye) < 0.003);
+    assert(Math.abs(result.restartEye - body.standingEye) < 0.003);
+    assert(Math.abs(result.crouched.eye - body.crouchingEye) < 0.003);
+    for (const [pose, expected] of [[result.standing, body.standingHeight], [result.crouched, body.crouchingHeight]]) {
+      assert(Math.abs(pose.body - expected) < 0.004 && Math.abs(pose.enemyTarget - expected) < 0.004);
+    }
     assert.deepEqual(new Set(result.first), new Set(CHARACTER_IDS));
     assert.deepEqual(result.retry, result.first);
     await page.evaluate(() => window.__CINDERLINE__.events.emit('game:menu'));

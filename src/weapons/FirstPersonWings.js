@@ -30,19 +30,25 @@ function wingPose(arm, side, pose) {
   const positions = [], colors = [], indices = [];
   const across = new THREE.Vector3(), normal = new THREE.Vector3(), p = new THREE.Vector3();
 
-  const addRing = (t, center, tangent, width, thickness, shade, sides) => {
+  const addRing = (t, center, tangent, width, thickness, shade, sides, primaries) => {
     across.crossVectors(tangent, RIGHT).normalize();
     normal.crossVectors(across, tangent).normalize();
     for (let i = 0; i < sides; i++) {
       const angle = i * 2 * Math.PI / sides;
-      p.copy(center).addScaledVector(normal, thickness * Math.cos(angle))
+      // Two feather edges fan out along the folded wing. Shape and colour
+      // share the same contours through hip, inspection and aiming poses.
+      const span = Math.sin(angle);
+      const fan = 0.13 + 0.58 * t;
+      const edge = primaries ? (1 - THREE.MathUtils.smoothstep(Math.abs(Math.abs(span) - fan), 0.01, 0.22))
+        * THREE.MathUtils.smoothstep(t, 0.13, 0.34) * (1 - THREE.MathUtils.smoothstep(t, 0.72, 0.94)) : 0;
+      p.copy(center).addScaledVector(normal, thickness * Math.cos(angle) * (1 - 0.14 * edge))
         .addScaledVector(across, width * Math.sin(angle));
       positions.push(p.x, p.y, p.z);
-      const tone = shade + 0.050 * t + 0.047 * Math.cos(angle) * side;
+      const tone = shade + 0.050 * t + 0.047 * Math.cos(angle) * side - 0.16 * edge;
       colors.push(tone, tone, tone);
     }
   };
-  const loft = (track, rings, sides, sample) => {
+  const loft = (track, rings, sides, sample, primaries = false) => {
     const base = positions.length / 3;
     const center = new THREE.Vector3(), tangent = new THREE.Vector3();
     for (let row = 0; row <= rings; row++) {
@@ -50,7 +56,7 @@ function wingPose(arm, side, pose) {
       const [width, thickness, shade] = sample(t);
       track.getPointAt(t, center);
       track.getTangentAt(t, tangent);
-      addRing(t, center, tangent, width, thickness, shade, row === 0 || row === rings ? 1 : sides);
+      addRing(t, center, tangent, width, thickness, shade, row === 0 || row === rings ? 1 : sides, primaries);
     }
     const end = positions.length / 3 - 1;
     for (let i = 0; i < sides; i++) {
@@ -70,7 +76,7 @@ function wingPose(arm, side, pose) {
     return [envelope * (0.073 + 0.032 * shoulderWidth),
       envelope * (0.038 + 0.027 * shoulderWidth),
       0.92];
-  });
+  }, true);
 
   // The two small coverts taper towards the leading plume, giving the folded
   // wing its asymmetrical scallop without a thumb or individual fingers.

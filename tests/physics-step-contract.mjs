@@ -188,7 +188,20 @@ export function runPhysicsStepContract() {
   );
 }
 
-  return { checks: 10, maxStepHeight: CAPSULE.maxStepHeight };
+  {
+    const world = createWorld();
+    addBox(world, 'low-shelf', [1, 1.0, -1], [2.5, 1.12, 1]);
+    const controller = new PlayerController({ physics: world });
+    for (const character of ['yellow-duck', 'white-duck', 'human']) {
+      controller.setCharacter(character);
+      controller.teleport(new THREE.Vector3(0.5, 0, 0), 0);
+      for (let step = 0; step < 12; step++) controller._moveCapsule(new THREE.Vector3(0.1, 0, 0));
+      if (character === 'human') assert(controller.position.x < 0.67, 'restored operator passed under low shelf');
+      else assert(controller.position.x > 1.65, 'duck hit an invisible human-height obstruction');
+    }
+    controller.dispose();
+  }
+  return { checks: 11, maxStepHeight: CAPSULE.maxStepHeight };
 }
 
 const invokedDirectly =

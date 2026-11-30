@@ -25,7 +25,8 @@ export class ShoulderCamera {
     const aimHit = this.physics.raycast(this.eye, this.aim, 100);
     this.target.copy(this.eye).addScaledVector(this.aim, Math.max(0.65, aimHit?.distance ?? 100));
 
-    this.offset.set(1.25, 0.22, 2.85).applyAxisAngle(UP, player.yaw);
+    const boomScale = Math.sqrt(player.bodyScale ?? 1);
+    this.offset.set(1.25, 0.22, 2.85).multiplyScalar(boomScale).applyAxisAngle(UP, player.yaw);
     const idealDistance = this.offset.length();
     this.offset.multiplyScalar(1 / idealDistance);
     let clearance = idealDistance;
@@ -34,7 +35,7 @@ export class ShoulderCamera {
       const hit = this.physics.raycast(this.rayOrigin, this.offset, idealDistance + 0.15);
       if (hit) clearance = Math.min(clearance, hit.distance - 0.18);
     }
-    this.active = clearance >= MIN_CLEARANCE;
+    this.active = clearance >= MIN_CLEARANCE * boomScale;
     if (!this.active) return false;
     camera.position.addScaledVector(this.offset, clearance);
     camera.lookAt(this.target);

@@ -153,6 +153,8 @@ export async function runBrowserArmoryContract(page) {
     victim.z -= Math.cos(game.player.yaw) * 1.25;
     victim.y = 0.02;
     enemy.groundY = 0.02;
+    game.player.pitch = Math.atan2(victim.y + enemy.collider.height * 0.65 - game.player.eyePosition.y, 1.25);
+    await api.step(1);
     await key({ fire: true }, 25);
     off();
     const closeHit = enemy.health < 100;

@@ -40,6 +40,9 @@ before deploying, opening the armory, or entering practice. The browser
 remembers your choice. Ducks hold equipment with their wings in first person;
 press **V** to see the full character and equipped weapon. Each new deployment
 shuffles the three appearances among patrols. Retrying keeps that patrol's cast.
+The yellow duck stands about 0.89 m tall and the white duck about 0.93 m
+including its forelock. Their lower eye line and collision height make low
+counters useful cover for both players and patrols.
 
 ![Yellow duck, human operator and white duck in Ash Market](artifacts/demo/patrol-characters.webp)
 

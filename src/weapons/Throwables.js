@@ -248,8 +248,8 @@ export class Throwables {
         this.clearStun(id);
       } else {
         const pulse = Math.sin(stun.remaining * 8);
-        stun.marker.position.copy(stun.position).addScaledVector(SKY, 1.98 + pulse * 0.075);
-        stun.marker.scale.setScalar(0.32 + pulse * 0.045);
+        stun.marker.position.copy(stun.position).addScaledVector(SKY, stun.height * (1.11 + pulse * 0.042));
+        stun.marker.scale.setScalar(stun.height * (0.18 + pulse * 0.025));
       }
     }
     for (const slot of this.slots) {
@@ -330,7 +330,7 @@ export class Throwables {
     let affected = 0;
     for (const enemy of this.enemies?.snapshot.enemies ?? []) {
       if (!enemy.alive) continue;
-      this.target.copy(enemy.position).addScaledVector(SKY, 0.89);
+      this.target.copy(enemy.position).addScaledVector(SKY, (enemy.height ?? 1.78) * 0.5);
       const distance = this.delta.subVectors(this.target, position).length();
       if (distance >= item.radius) continue;
       this.delta.normalize();
@@ -355,11 +355,12 @@ export class Throwables {
       return;
     }
     const marker = new THREE.Mesh(this.ringGeometry, this.stasisMaterial);
+    const height = enemy.height ?? 1.78;
     marker.rotation.x = -Math.PI * 0.41;
-    marker.scale.setScalar(0.32);
-    marker.position.copy(enemy.position).addScaledVector(SKY, 1.93);
+    marker.scale.setScalar(height * 0.18);
+    marker.position.copy(enemy.position).addScaledVector(SKY, height * 1.085);
     this.root.add(marker);
-    this.stuns.set(enemy.id, { remaining: STASIS_SECONDS, position: enemy.position, marker });
+    this.stuns.set(enemy.id, { remaining: STASIS_SECONDS, position: enemy.position, height, marker });
   }
 
   updateField(slot) {

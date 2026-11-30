@@ -419,6 +419,7 @@ export class Game {
   syncCharacter() {
     const id = this.state.characterId;
     if (this.playerAvatar?.characterId === id) return;
+    this.player.setCharacter(id);
     this.playerAvatar?.dispose();
     this.playerAvatar = createCharacterRig(-1, 0, this.enemies.sharedAssets, this.activeWeaponId, id);
     this.playerAvatar.root.visible = false;
@@ -1197,6 +1198,9 @@ export class Game {
             .copy(this.player.position)
             .addScaledVector(_captureDirection, 8.6);
           heroEnemy.rig.root.position.y = 0.015;
+          const chestY = heroEnemy.rig.root.position.y + heroEnemy.collider.height * 0.71;
+          this.player.pitch = Math.atan2(chestY - this.player.eyePosition.y, 8.6);
+          this.player.update(0, 1);
           heroEnemy.groundY = 0.015;
           heroEnemy.rig.lastGroundY = 0.015;
           heroEnemy.destination.copy(heroEnemy.rig.root.position);
@@ -1236,12 +1240,13 @@ export class Game {
           for (const entry of this.enemies.enemies) {
             entry.rig.root.visible = entry === enemy;
           }
+          const portraitScale = enemy.collider.height / 1.78;
           this.captureOverride.position
             .copy(enemy.rig.root.position)
-            .add(new THREE.Vector3(2.35, 1.55, 2.65));
+            .addScaledVector(new THREE.Vector3(2.35, 1.55, 2.65), portraitScale);
           this.captureOverride.target
             .copy(enemy.rig.root.position)
-            .add(new THREE.Vector3(0, 1.18, 0));
+            .addScaledVector(new THREE.Vector3(0, 1.18, 0), portraitScale);
           this.captureOverride.fov = 43;
           _captureDirection
             .subVectors(this.captureOverride.position, enemy.rig.root.position)

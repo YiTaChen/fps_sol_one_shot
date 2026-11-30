@@ -10,6 +10,7 @@ import {
   EnemyState,
 } from "../src/enemies/EnemyDirector.js";
 import { PhysicsWorld } from "../src/physics/PhysicsWorld.js";
+import { characterBody } from "../src/characters/Characters.js";
 
 const STEP = 1 / 60;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -143,12 +144,16 @@ function checkCharacterCast(director, physics) {
     const ray = (x, y, z = -2, limit = 3) => physics.raycast(
       origin.set(index * 5 + x, y, z), direction, limit,
     );
-    assert.equal(ray(0, 1.54)?.hitZone, "head", "duck crown");
-    assert.equal(ray(0, 0.55)?.hitZone, "torso", "duck body");
-    assert.equal(ray(-0.178, 0.045)?.hitZone, "leg", "webbed foot");
-    assert.equal(ray(0, 0.04), null, "empty floor between feet");
-    assert.equal(ray(0.36, 1.72), null, "rounded crown's empty corner");
-    assert.equal(ray(0, 1.54, -0.46, 0.30)?.hitZone, "head", "short ray inside broad phase");
+    const body = characterBody(enemy.characterId);
+    assert.equal(enemy.collider.height, body.standingHeight);
+    assert.ok(Math.abs(enemy.rig.eyeWorld(new THREE.Vector3()).y - body.standingEye) < 0.04);
+    assert.equal(ray(0, 0.77)?.hitZone, "head", "duck head");
+    assert.equal(ray(0, 0.31)?.hitZone, "torso", "duck breast");
+    assert.equal(ray(-0.112, 0.025)?.hitZone, "leg", "webbed foot");
+    assert.equal(ray(0, 0.02), null, "empty floor between feet");
+    assert.equal(ray(0.285, 0.84), null, "empty corner beside the crown");
+    assert.equal(ray(0, body.standingHeight + 0.04), null, "ray over the shorter duck");
+    assert.equal(ray(0, 0.77, -0.60, 0.51)?.hitZone, "head", "short ray inside broad phase");
     for (const weapon of ["precision", "sidearm", "melee", "pulse", "vesper"]) {
       assert.ok(enemy.rig.setWeapon(weapon));
       assert.equal(enemy.rig.rifle.children.length, 1);
@@ -157,8 +162,33 @@ function checkCharacterCast(director, physics) {
       const held = enemy.rig.heldPosition(new THREE.Vector3());
       assert.ok(held.toArray().every(Number.isFinite));
       const muzzle = enemy.rig.muzzleWorld(new THREE.Vector3());
-      if (weapon === "precision") assert.ok(muzzle.distanceTo(held) > 0.5);
+      if (weapon === "precision") {
+        const barrel = muzzle.distanceTo(held);
+        assert.ok(barrel > 0.28 && barrel < 0.38, "duck's held equipment uses its scale");
+      }
     }
+  }
+  const shooter = director.enemies[0];
+  const player = director.player;
+  const build = characterBody("yellow-duck");
+  director.state.characterId = "yellow-duck";
+  player.position.set(shooter.rig.root.position.x, 0, -4);
+  player.eyePosition.copy(player.position).addScaledVector(UP, build.standingEye);
+  Object.assign(player.snapshot, { stanceHeight: build.standingHeight, capsuleRadius: build.radius });
+  director._resolvePlayer();
+  const clear = [];
+  const unsubscribe = director.events.on("projectile:spawn", (shot) => clear.push(shot.clearShot));
+  for (const targetHeight of [1.35, 0.42]) {
+    shooter.aimPoint.copy(player.position).addScaledVector(UP, targetHeight);
+    director._fire(shooter);
+  }
+  unsubscribe();
+  assert.deepEqual(clear, [false, true], "enemy fire should pass above a duck player and hit its breast");
+  physics.addStatic({ id: "low-counter", min: [-2, 0, -2.2], max: [12, 1.10, -1.9] });
+  for (const enemy of director.enemies) {
+    director._playerPosition.copy(enemy.rig.root.position).add(new THREE.Vector3(0, 1.65, -12));
+    director._updatePerception(enemy, 0.2);
+    assert.equal(enemy.canSeePlayer, enemy.characterId === "human", "perception should follow the character's eyes over cover");
   }
   for (const enemy of director.enemies) director.applyDamage(enemy.id, 1000, "torso");
   stepDirector(director, 300);

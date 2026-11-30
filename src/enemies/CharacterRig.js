@@ -67,7 +67,7 @@ function createDuckRig(id, assets, weaponId, characterId) {
   let weaponShadow = false;
   let detailTier = '';
   const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.52, 20),
+    new THREE.CircleGeometry(0.42, 22),
     new THREE.MeshBasicMaterial({ color: 0x070908, map: assets.contactMap, transparent: true, opacity: 0.34, depthWrite: false }),
   );
   shadow.name = 'duck-contact-shadow';
@@ -77,6 +77,7 @@ function createDuckRig(id, assets, weaponId, characterId) {
   root.add(shadow);
   const feet = [duck.leftFoot, duck.rightFoot];
   const footHome = feet.map((foot) => foot.position.clone());
+  const headHome = duck.headAnchor.position.clone();
   let stride = id * 1.371;
   let aim = 0;
   let motion = 0;
@@ -99,13 +100,13 @@ function createDuckRig(id, assets, weaponId, characterId) {
     const throwing = stance.throwProgress ?? 0;
     const oneWing = !weapon.supportGrip;
     rifle.position.set(
-      oneWing ? 0.34 : 0.05 + aim * 0.045,
-      0.89 + aim * 0.37 - reload * 0.1 - (stance.draw ?? 0) * 0.10 + throwing * 0.23 + swing * 0.13,
-      -0.427 - aim * 0.065 + recoil * 0.034 + Math.sin(throwing * Math.PI) * 0.22 - swing * 0.12,
+      oneWing ? 0.39 : 0.115 + aim * 0.025,
+      0.80 + aim * 0.22 - reload * 0.08 - (stance.draw ?? 0) * 0.10 + throwing * 0.23 + swing * 0.13,
+      -0.52 - aim * 0.055 + recoil * 0.034 + Math.sin(throwing * Math.PI) * 0.19 - swing * 0.12,
     );
     rifle.rotation.set(
       -0.12 + aim * 0.16 + recoil * 0.08 + reload * 0.28 + throwing * 0.58,
-      oneWing ? swing * 1.2 - 0.28 : 0.58 * (1 - aim),
+      oneWing ? swing * 1.2 - 0.28 : 0.72 * (1 - aim),
       -0.06 - 0.10 * (1 - aim) - reload * 0.50, 'YXZ',
     );
     if (aim > 0.01 && (stance.aimPoint || stance.aimDirection)) {
@@ -198,7 +199,7 @@ function createDuckRig(id, assets, weaponId, characterId) {
       recoil = THREE.MathUtils.damp(recoil, firing ? 1 : 0, 23, dt);
       crouch = THREE.MathUtils.damp(crouch, stance.crouch ?? 0, 16, dt);
       const speed = stance.speed ?? motion * 2.7;
-      stride += dt * (1.45 + Math.min(13, speed * 3.6));
+      stride += dt * (1.45 + Math.min(16.8, speed * 5.1));
       const waddle = Math.sin(stride) * motion;
       const bob = Math.abs(Math.cos(stride)) * motion * 0.033;
       bodyRoot.position.y = 0;
@@ -206,6 +207,11 @@ function createDuckRig(id, assets, weaponId, characterId) {
       duck.body.position.set(waddle * 0.026, bob + Math.sin(stride * 0.6) * 0.004, 0);
       duck.body.scale.y = 1 - crouch * 0.24;
       duck.body.rotation.set(-motion * 0.055 + hit * 0.11 + (stance.sliding ? 0.17 : 0), waddle * 0.035, -waddle * 0.065 + hit * 0.04);
+      // The head counterbalances the rolling breast; on each planted step
+      // the neck extends forward a little before the body catches up.
+      duck.headAnchor.position.copy(headHome);
+      duck.headAnchor.position.z -= Math.cos(2 * stride) * motion * 0.035;
+      duck.headAnchor.rotation.set(motion * 0.025 - recoil * 0.045, -waddle * 0.018, waddle * 0.045);
       for (let i = 0; i < feet.length; i++) {
         const foot = feet[i];
         const step = Math.sin(stride + i * Math.PI) * motion;
@@ -219,6 +225,7 @@ function createDuckRig(id, assets, weaponId, characterId) {
       shadow.scale.set(1, 1, 1);
     },
     muzzleWorld(out = new THREE.Vector3()) { return (weapon?.muzzle ?? rifle).getWorldPosition(out); },
+    eyeWorld(out) { return duck.eyeAnchor.getWorldPosition(out); },
     heldPosition(out = new THREE.Vector3()) { return (weapon?.root ?? rifle).getWorldPosition(out); },
     forward(out = new THREE.Vector3()) { return rifle.getWorldDirection(out).negate(); },
     raycastBody(origin, direction, distance) {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { characterBody } from '../characters/Characters.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -202,6 +203,9 @@ export class PlayerController {
       context = null;
     }
     this.options = { ...DEFAULTS, ...options };
+    const { standingHeight, crouchingHeight, standingEye, crouchingEye, radius } = this.options;
+    this.operatorBody = { standingHeight, crouchingHeight, standingEye, crouchingEye, radius };
+    this.bodyScale = 1;
     this.sensitivity = 1;
     this.adsSensitivity = 0.65;
     this.motionScale = 1;
@@ -289,6 +293,8 @@ export class PlayerController {
       mantling: this.mantling,
       lean: this.lean,
       eyeHeight: this.eyeHeight,
+      stanceHeight: this.stanceHeight,
+      capsuleRadius: this.capsule.radius,
       speed: 0,
       moveState: this.moveState,
     };
@@ -319,6 +325,19 @@ export class PlayerController {
     this._applyCameraPose(0, 1);
     this._syncSnapshot();
     return this;
+  }
+
+  setCharacter(id) {
+    const body = characterBody(id) ?? this.operatorBody;
+    Object.assign(this.options, body);
+    this.bodyScale = body.standingHeight / this.operatorBody.standingHeight;
+    this.eyeHeight = this.crouched ? body.crouchingEye : body.standingEye;
+    this.stanceHeight = this.crouched ? body.crouchingHeight : body.standingHeight;
+    this.capsule.radius = body.radius;
+    this.capsule.height = this.stanceHeight;
+    this.capsule.halfHeight = this.stanceHeight * 0.5;
+    this._applyCameraPose(0, 1);
+    this._syncSnapshot();
   }
 
   reset() {
@@ -921,10 +940,10 @@ export class PlayerController {
     this._bobPhase += dt * bobRate * Math.max(0.2, movementWeight);
 
     const adsWeight = this.context?.state?.weapon?.ads ?? 0;
-    const sway = this.motionScale * (1 - 0.72 * adsWeight);
+    const sway = this.motionScale * this.bodyScale * (1 - 0.72 * adsWeight);
     const bobY = Math.sin(this._bobPhase * 2) * 0.018 * this._bobWeight * sway;
     const bobX = Math.sin(this._bobPhase) * 0.012 * this._bobWeight * sway;
-    const landingY = -this._landImpulse * 0.065 * this.motionScale;
+    const landingY = -this._landImpulse * 0.065 * this.motionScale * this.bodyScale;
     const damageRoll = Math.sin(this._time * 35) * this._damageKick * 0.014 * this.motionScale;
 
     RIGHT.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
@@ -967,6 +986,8 @@ export class PlayerController {
     this.snapshot.mantling = this.mantling;
     this.snapshot.lean = this.lean;
     this.snapshot.eyeHeight = this.eyeHeight;
+    this.snapshot.stanceHeight = this.stanceHeight;
+    this.snapshot.capsuleRadius = this.capsule.radius;
     this.snapshot.speed = Math.hypot(this.velocity.x, this.velocity.z);
     this.snapshot.moveState = this.moveState;
   }
