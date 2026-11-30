@@ -9,20 +9,20 @@ const wingLength = 0.66;
 const headJoint = [0, 1.037, -0.035];
 const tau = Math.PI * 2;
 
-// From soles to crown, with flatter sides through the cheek and a modest
-// lower breast. The small shift of the crown toward the back reads in profile.
+// An upright chest flows into a tall, rounded crown. Slight changes in
+// the cheek widths and the crown's centre keep the profile soft in three-quarter view.
 const torsoJoin = .91;
 const faceJoin = 1.205;
 const bodySections = [
-  [.101, .007, .012, .035], [.112, .163, .143, .041], [.139, .286, .245, .039],
-  [.192, .366, .320, .031], [.272, .424, .365, .024], [.374, .468, .401, .020],
-  [.478, .503, .422, .016], [.596, .530, .442, .010], [.734, .548, .465, .003],
-  [.835, .559, .473, -.001], [torsoJoin, .561, .476, -.004],
-  [.986, .558, .477, -.011], [1.06, .552, .474, -.017], [1.13, .546, .470, -.025],
-  [faceJoin, .544, .468, -.031], [1.28, .543, .466, -.035], [1.359, .540, .459, -.036],
-  [1.444, .527, .443, -.031], [1.525, .502, .415, -.021], [1.605, .454, .371, -.006],
-  [1.669, .392, .308, .008], [1.719, .312, .243, .020], [1.752, .216, .172, .029],
-  [1.773, .114, .089, .031], [1.782, .003, .003, .031],
+  [.101, .007, .012, .037], [.111, .145, .130, .039], [.138, .257, .222, .039],
+  [.185, .333, .281, .036], [.264, .386, .331, .030], [.361, .426, .369, .022],
+  [.463, .455, .390, .016], [.585, .476, .410, .010], [.725, .487, .427, .003],
+  [.835, .493, .436, -.004], [torsoJoin, .495, .439, -.010],
+  [.986, .493, .439, -.016], [1.06, .489, .436, -.025], [1.13, .486, .432, -.032],
+  [faceJoin, .482, .429, -.038], [1.28, .473, .425, -.043], [1.359, .453, .412, -.045],
+  [1.444, .423, .390, -.041], [1.525, .383, .357, -.035], [1.605, .326, .307, -.027],
+  [1.669, .271, .253, -.020], [1.719, .198, .186, -.015], [1.752, .132, .126, -.012],
+  [1.773, .073, .067, -.011], [1.782, .002, .002, -.011],
 ];
 
 // Interpolate the hand-authored profile without introducing a ring line at
@@ -108,8 +108,8 @@ function batch(geometries) {
 function bodyPoint([y, rx, rz, z], angle) {
   const turn = Math.cos(angle);
   const flank = Math.sin(angle);
-  const x = Math.sign(flank) * Math.abs(flank) ** .91 * rx;
-  const front = Math.sign(turn) * Math.abs(turn) ** .86;
+  const x = Math.sign(flank) * Math.abs(flank) ** .97 * rx;
+  const front = Math.sign(turn) * Math.abs(turn) ** .94;
   return [x, y, z - rz * front];
 }
 
@@ -121,8 +121,8 @@ function profileAt(y) {
 }
 
 function plumage(white) {
-  const vanilla = white ? 0xf4f1e9 : 0xf3bb35;
-  const underside = new THREE.Color(white ? 0xdce8e9 : 0xe89a20);
+  const vanilla = white ? 0xf5f2e9 : 0xf0b831;
+  const underside = new THREE.Color(white ? 0xdce6eb : 0xd78e25);
   const cheek = new THREE.Color(white ? 0xfff5e4 : 0xffd54e);
   const rows = bodyProfile;
   const sides = 40;
@@ -131,7 +131,7 @@ function plumage(white) {
     const front = THREE.MathUtils.smoothstep(-z, .13, .46);
     const face = THREE.MathUtils.smoothstep(y, .91, 1.47);
     c.lerp(underside, .59 * belly + .12 * Math.max(0, z));
-    c.lerp(cheek, .31 * front * face);
+    c.lerp(cheek, .34 * front * face);
   });
   // Keep the same vertices and normals on the two sides of the hit-zone split.
   // The upper section flexes through its throat as the head bobs and turns.
@@ -166,10 +166,10 @@ function tail(white) {
 // Sections cut across the entire bill. The upper ridge, lip crease and lower lobe
 // are one continuous surface, so the mouth stays closed at every viewing angle.
 function beak(white) {
-  const width = white ? .357 : .268;
-  const upper = new THREE.Color(white ? 0xf19135 : 0xe57a4f);
-  const lower = new THREE.Color(white ? 0xd5752f : 0xc85d3b);
-  const mouth = new THREE.Color(white ? 0xa34b24 : 0xa24536);
+  const width = white ? .301 : .218;
+  const upper = new THREE.Color(white ? 0xf1943e : 0xe8794e);
+  const lower = new THREE.Color(white ? 0xd67d37 : 0xd56c40);
+  const mouth = new THREE.Color(white ? 0xa65c2e : 0xaf5239);
   // Extension from face, height above lip, colour.
   const contour = [
     [-0.12, -0.04, lower], [-0.09, 0.43, upper], [0, 0.74, upper],
@@ -182,13 +182,15 @@ function beak(white) {
   ];
   function vertex(u, extension, height) {
     const round = Math.sqrt(Math.max(0.0001, 1 - u * u));
-    const span = (white ? .277 : .236) * round ** (white ? .70 : .95);
-    const depth = (white ? .161 : .114) * round ** 1.29;
+    const span = (white ? .254 : .202) * round ** (white ? .76 : .89);
+    const depth = (white ? .160 : .097) * round ** 1.19;
     // The middle of the lip dips slightly in front, with narrow, upturned corners.
-    const smile = (white ? .065 : .068) * u * u * round;
-    const flare = .88 + .12 * Math.sin(Math.PI * Math.max(0, extension));
-    return [u * width * flare, (white ? 1.089 : 1.115) + smile + height * depth + .008 * extension ** 2,
-      -.496 + (white ? .043 : .068) * u * u - extension * span];
+    const smile = (white ? .047 : .036) * u * u * (0.55 + .45 * round) + .008 * u;
+    // The side cross-sections collapse to a point. Taper the flare too, so
+    // the upper and lower lips meet without a kink near either corner.
+    const flare = 1 - .12 * round * (1 - Math.sin(Math.PI * Math.max(0, extension)));
+    return [u * width * flare, (white ? 1.093 : 1.129) + smile + height * depth + .008 * extension ** 2,
+      -.471 + (white ? .043 : .050) * u * u - extension * span];
   }
   const sections = Array.from({ length: 29 }, (_, i) => Math.sin((i / 28 - 0.5) * Math.PI));
   const shell = surface(sections, contour.length, (u, a) => {
@@ -214,23 +216,23 @@ function beak(white) {
 function eyes(white) {
   const parts = [];
   for (const side of [-1, 1]) {
-    const yaw = -side * .57;
-    const x = side * (white ? .297 : .309);
-    const y = white ? 1.34 : 1.32;
-    const z = white ? -.444 : -.443;
-    const lens = white ? [.083, .078, .029] : [.077, .086, .027];
-    parts.push(oval([x, y, z], lens, 0x100e15, [0, yaw, 0], 20));
+    const yaw = -side * .47;
+    const x = side * (white ? .225 : .239);
+    const y = (white ? 1.31 : 1.29) + side * .006;
+    const z = white ? -.432 : -.434;
+    const lens = white ? [.073, .072, .019] : [.061, .078, .020];
+    parts.push(oval([x, y, z], lens, 0x17141c, [0, yaw, side * .07], 20));
     if (!white) {
-      parts.push(oval([x + side * .009 - .010, y + .023, z - .022],
-        [.009, .009, .005], 0xffedd6, [0, yaw, 0], 12));
+      parts.push(oval([x - .010, y + .021, z - .022],
+        [.007, .006, .004], 0xfdebd6, [0, yaw, 0], 12));
     }
   }
   return parts;
 }
 
 function whiteLids() {
-  return [-1, 1].map(side => oval([side * .297, 1.407, -.426], [.126, .057, .070],
-    0xf8f6eb, [.04, -side * .55, side * .13], 20));
+  return [-1, 1].map(side => oval([side * .224, 1.367 + side * .007, -.417],
+    [.106, .048, .064], 0xfaf6ee, [.044, -side * .47, .025 + side * .16], 20));
 }
 
 function whiteForelock() {
@@ -241,9 +243,9 @@ function whiteForelock() {
     const rows = [[0, .01], [.15, .75], [.32, 1], [.55, .92], [.75, .65],
       [.89, .42], [.97, .22], [1, .013]];
     const curl = surface(rows, 16, ([length, radius], angle) => [
-      .119 + offset + .195 * length - .04 * length * length + Math.sin(angle) * radius * .075 * scale,
-      1.707 + .158 * scale * length,
-      -.112 + .075 * length - Math.cos(angle) * radius * .1 * scale,
+      .045 + offset + .168 * length - .024 * length * length + Math.sin(angle) * radius * .075 * scale,
+      1.689 + .176 * scale * length,
+      -.094 + .039 * length - Math.cos(angle) * radius * .086 * scale,
     ]);
     parts.push(tint(curl, 0xf7f4eb));
   }
@@ -285,8 +287,9 @@ function pack() {
     pad([-.04, .404, .034], [.21, .064, .104], .027, 0x292c37),
   ];
   for (const piece of parts) {
+    piece.scale(.90, .96, .97);
     piece.rotateX(-.08);
-    piece.translate(0, .933, .448);
+    piece.translate(0, .925, .413);
   }
   for (const side of [-1, 1]) {
     parts.push(strap([[2.64,1.212],[2.1,1.148],[1.58,1.095],[1.17,1.006],
@@ -313,9 +316,9 @@ function fieldBelt() {
     const [x,,z] = bodyPoint(profileAt(y), angle);
     const rotation = [-.075, -angle, 0];
     parts.push(pad([x + .054 * outward[0], y, z + .054 * outward[2]],
-      [index === 2 ? .208 : .157, .230, .107], .026, color, rotation));
+      [index === 2 ? .193 : .143, .230, .107], .026, color, rotation));
     parts.push(pad([x + .092 * outward[0], y + .064, z + .092 * outward[2]],
-      [index === 2 ? .199 : .15, .077, .046], .018, 0x3c6588, rotation));
+      [index === 2 ? .181 : .137, .077, .046], .018, 0x3c6588, rotation));
     parts.push(oval([x + .118 * outward[0], y + .039, z + .118 * outward[2]],
       [.012, .010, .006], 0x263f59, rotation, 8));
   }
@@ -337,8 +340,8 @@ function wing(side, white) {
     const front = -Math.cos(angle);
     // Round coverts shape the trailing edge of the wing without adding a seam.
     const coverts = Math.sin(25 * distance) * .036 * Math.sin(Math.PI * distance / wingLength);
-    const span = radius * (1 + front * .17) + coverts * Math.max(0, front) ** 2;
-    return [side * offset + Math.sin(angle) * radius * .68, -distance, front * span];
+    const span = radius * (.94 + front * .17) + coverts * Math.max(0, front) ** 2;
+    return [side * offset * .91 + Math.sin(angle) * radius * .60, -distance, front * span];
   }, true);
   return tint(geometry, white ? 0xf6f3eb : 0xf5bf3c, (color, x, y, z) => {
     color.lerp(highlight, .48 * THREE.MathUtils.smoothstep(-y, .19, .66) + .20 * THREE.MathUtils.smoothstep(z, -.02, .12));
@@ -394,7 +397,7 @@ function buildResources(id) {
   return {
     count: 0, geometries,
     satin: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58 }),
-    gloss: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.21 }),
+    gloss: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.29 }),
   };
 }
 
@@ -455,7 +458,7 @@ export function createDuckModel(id, assets) {
   headAnchor.position.set(...headJoint);
   const eyeAnchor = new THREE.Group();
   eyeAnchor.name = 'duck-eye-line';
-  eyeAnchor.position.set(0, (character.body.standingEye / character.modelScale) - headJoint[1], -.469 - headJoint[2]);
+  eyeAnchor.position.set(0, (character.body.standingEye / character.modelScale) - headJoint[1], -.454 - headJoint[2]);
   headAnchor.add(eyeAnchor);
   root.add(body);
   const trunkBone = new THREE.Bone();
@@ -498,17 +501,17 @@ export function createDuckModel(id, assets) {
   const rightWing = part(body, 'right-wing', geo.rightWing, 'arm');
   const leftFoot = part(root, 'left-webbed-foot', geo.foot, 'leg');
   const rightFoot = part(root, 'right-webbed-foot', geo.foot, 'leg');
-  leftWing.position.set(-.47, 1.045, -.082);
-  rightWing.position.set(.47, 1.045, -.082);
-  leftFoot.position.set(-.224, .120, -.013);
-  rightFoot.position.set(.224, .120, -.013);
+  leftWing.position.set(-.405, 1.030, -.080);
+  rightWing.position.set(.405, 1.030, -.080);
+  leftFoot.position.set(-.209, .120, -.007);
+  rightFoot.position.set(.209, .120, -.007);
   leftFoot.rotation.y = 0.12;
   rightFoot.rotation.y = -0.12;
   const delta = new THREE.Vector3();
   function setWingTarget(side, target) {
     const wingMesh = side < 0 ? leftWing : rightWing;
     if (target) delta.subVectors(target, wingMesh.position);
-    else delta.set(side * .145, -.562, .300);
+    else delta.set(side * .098, -.567, .247);
     const length = Math.max(0.001, delta.length());
     wingMesh.scale.y = length / wingLength;
     wingMesh.quaternion.setFromUnitVectors(down, delta.multiplyScalar(1 / length));

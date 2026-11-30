@@ -128,6 +128,10 @@ function createDuckRig(id, assets, weaponId, definition) {
       rifle.rotation.y = THREE.MathUtils.lerp(rifle.rotation.y, THREE.MathUtils.clamp(yaw, -0.65, 0.65), weight);
       rifle.rotation.x = THREE.MathUtils.lerp(rifle.rotation.x, THREE.MathUtils.clamp(pitch, -1, 1) + recoil * 0.08, weight);
     }
+    // Lower the receiver with a downward tilt so a long stock stays below the bill.
+    if (weapon.pose === 'long') {
+      rifle.position.y += 0.31 * Math.min(0, Math.sin(rifle.rotation.x));
+    }
     rifle.updateMatrix();
     grip.copy(weapon.rightGrip).applyMatrix4(weapon.root.matrix).applyMatrix4(rifle.matrix);
     duck.setWingTarget(1, grip);
