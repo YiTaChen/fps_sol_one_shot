@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { characterDefinition } from './Characters.js';
 import { sculptSpecies } from './SafariSpecies.js';
 
 const standalone = new Map();
@@ -94,6 +95,7 @@ class LimbSkin extends THREE.SkinnedMesh {
 
 export function createSafariModel(id, assets) {
   if (id !== 'giraffe' && id !== 'lion') throw new RangeError('Unknown quadruped: ' + id);
+  const definition = characterDefinition(id);
   const lion = id === 'lion',
     shared = assets ? assets.get(id) : resourceFor(standalone, id, 0),
     geo = shared.geometry;
@@ -220,8 +222,10 @@ export function createSafariModel(id, assets) {
       step * motion * (lion ? 0.019 : 0.014) - 0.031 * travelSide * motion + 0.025 * hit,
     );
     chest.position.set(0, 0, hipZ);
-    const look = THREE.MathUtils.clamp(pitch, -0.75, 0.7) * (lion ? 0.32 : 0.39);
-    if (!lion) neck.rotation.x = -0.77 * crouched + look * 0.22 + 0.022 * step * motion;
+    // With the neck folded under a lintel, keep the crown tucked as the
+    // mouth-held weapon pivots to aim. The standing neck can nod freely.
+    const look = THREE.MathUtils.clamp(pitch, -0.75, 0.7) * (lion ? 0.32 : lerp(0.39, 0.17, crouched));
+    if (!lion) neck.rotation.x = -0.92 * crouched + look * 0.22 + 0.022 * step * motion;
     const parentPitch = lion ? torsoPitch : torsoPitch + neck.rotation.x;
     const headTilt = lion ? -0.1 * upright + (0.09 + 0.14 * upright) * crouched : 0.28 * crouched;
     head.rotation.set(
@@ -232,11 +236,11 @@ export function createSafariModel(id, assets) {
     // Match the authored camera eye line while knees compress and neck pivots.
     const eye = lion
       ? lerp(lerp(0.9, 0.74, crouched), lerp(1.47, 1.03, crouched), upright)
-      : lerp(2.08, 1.44, crouched);
+      : lerp(definition.body.standingEye, definition.body.crouchingEye, crouched) / definition.modelScale;
     modelEye.copy(eyeAnchor.position).applyQuaternion(head.quaternion).add(head.position);
     if (!lion) modelEye.applyQuaternion(neck.quaternion).add(neck.position);
     modelEye.applyQuaternion(chest.quaternion);
-    chest.position.y = eye - modelEye.y + bob * (lion ? 0.033 : 0.019);
+    chest.position.y = eye - modelEye.y + bob * (lion ? 0.033 : lerp(0.019, 0.008, crouched));
     tail.rotation.set(
       lion ? -0.22 * upright + 0.09 * step * motion : 0.09 * step * motion,
       Math.sin(phase * 0.72 + 0.6) * (0.1 + 0.24 * motion),
@@ -295,6 +299,9 @@ export function createSafariModel(id, assets) {
     }
   }
 
+  // Bind the legs in sculpt space, then apply the shared world scale to the
+  // whole animal, including its skin, eyes, mouth and planted feet.
+  root.scale.setScalar(definition.modelScale);
   setPose();
   let disposed = false;
   return {

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import * as THREE from 'three';
+import { characterBody } from '../src/characters/Characters.js';
+import { RelayMission } from '../src/game/RelayMission.js';
 import { RngService } from '../src/core/Rng.js';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld.js';
 import { WorldBuilder } from '../src/world/WorldBuilder.js';
@@ -13,15 +15,15 @@ const STANDING_CAPSULE = {
 };
 const STEP_LENGTH = 0.119;
 
-function walkTo(physics, position, x, z) {
+function walkTo(physics, position, x, z, capsule = STANDING_CAPSULE, tolerance = 0.015) {
   const destination = new THREE.Vector3(x, 0, z);
   const movement = new THREE.Vector3();
   const maxSteps = Math.ceil(position.distanceTo(destination) / STEP_LENGTH) + 60;
   for (let step = 0; step < maxSteps; step += 1) {
     movement.subVectors(destination, position).setY(0).clampLength(0, STEP_LENGTH);
     movement.y = -0.09;
-    physics.moveCapsule(position, movement, STANDING_CAPSULE);
-    if (Math.hypot(position.x - x, position.z - z) < 0.015) {
+    physics.moveCapsule(position, movement, capsule);
+    if (Math.hypot(position.x - x, position.z - z) < tolerance) {
       assert.ok(position.y >= -0.01 && position.y < 0.5, 'Route left walkable ground');
       return;
     }
@@ -29,8 +31,8 @@ function walkTo(physics, position, x, z) {
   assert.fail(`Route to (${x}, ${z}) was blocked at (${position.x.toFixed(2)}, ${position.z.toFixed(2)})`);
 }
 
-function walkRoute(physics, position, waypoints) {
-  for (const [x, z] of waypoints) walkTo(physics, position, x, z);
+function walkRoute(physics, position, waypoints, capsule) {
+  for (const [x, z] of waypoints) walkTo(physics, position, x, z, capsule);
 }
 
 function assertVisibleGuide(world, active) {
@@ -57,19 +59,25 @@ function checkRoute(seed) {
     assert.deepEqual(world.route.map(({ id }) => id), ['arcade', 'service', 'kiln']);
     assert.equal(world.extraction.id, 'extraction');
     const objectives = [...world.route, world.extraction];
-    const position = world.relaySpawn.position.clone();
+    const giraffe = characterBody('giraffe');
+    const tucked = { ...STANDING_CAPSULE, height: giraffe.crouchingHeight, radius: giraffe.radius };
     const routes = [
       [[-43.15, -0.5], [-43.15, -11.2], [-41.25, -13.4]],
-      [[-41.25, -22.5], [-41.25, -29.1], [9.4, -29.1], [9.4, -30.75], [18, -30.75]],
+      [[-41.25, -22.5], [-41.25, -29.1], [9.4, -29.1], [9.4, -30.59], [18, -30.59]],
       [[18, -30.55], [39.4, -30.55], [39.4, -26.3], [38.8, -25.8], [38.8, -14.7], [36, -10.2]],
-      [[36, -8.7], [37.52, -8], [37.52, 0.8], [-17.55, 0.8], [-17.55, 7.4], [-19.5, 8.8]],
+      [[36, -8.7], [37.52, -8], [37.52, 0.8], [-16, 0.8], [-16, 11], [-20, 11]],
     ];
 
     assertVisibleGuide(world, null);
-    for (const [index, objective] of objectives.entries()) {
-      assertVisibleGuide(world, objective.id);
-      walkRoute(physics, position, routes[index]);
-      walkTo(physics, position, objective.position.x, objective.position.z);
+    for (const capsule of [STANDING_CAPSULE, tucked]) {
+      const mission = new RelayMission(world.route, world.extraction);
+      const position = world.relaySpawn.position.clone();
+      for (const [index, objective] of objectives.entries()) {
+        assertVisibleGuide(world, objective.id);
+        walkRoute(physics, position, routes[index], capsule);
+        walkTo(physics, position, objective.position.x, objective.position.z, capsule, 0.12);
+        assert.equal(mission.update(1.1, position, true), objective === world.extraction ? 'extracted' : 'relay');
+      }
     }
 
     const isClosed = (building) => physics.staticColliders.some(({ id }) => id === `power-shutter:${building}`);

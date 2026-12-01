@@ -1007,6 +1007,8 @@ export class Game {
     const sin = Math.sin(snapshot.yaw);
     const cos = Math.cos(snapshot.yaw);
     const normalSpeed = Math.max(0.001, speed);
+    const crouch = THREE.MathUtils.clamp(1 - (player.stanceHeight - player.options.crouchingHeight)
+      / (player.options.standingHeight - player.options.crouchingHeight), 0, 1);
     avatar.animate(
       dt,
       snapshot.grounded ? Math.min(speed / player.options.walkSpeed, 1) : 0,
@@ -1017,8 +1019,8 @@ export class Game {
       {
         aimDirection: this.rendering.camera.getWorldDirection(_avatarAim),
         lionReady: snapshot.lionReady,
-        crouch: THREE.MathUtils.clamp(1 - (player.stanceHeight - player.options.crouchingHeight)
-          / (player.options.standingHeight - player.options.crouchingHeight), 0, 1),
+        crouch,
+        crouchBlend: avatar.characterId === "giraffe" ? crouch : undefined,
         airborne: !snapshot.grounded,
         sliding: snapshot.sliding,
         speed,

@@ -23,12 +23,15 @@ const clamp = THREE.MathUtils.clamp;
 export function createSafariRig(id, assets, weaponId, definition) {
   const model = createSafariModel(definition.id, assets.safari);
   const giraffe = definition.id === 'giraffe';
+  const modelScale = definition.modelScale;
   const bite = giraffe ? createBiteGrip() : null;
   let stand = 0, stride = id * 1.37, motion = 0, recoil = 0, crouch = 0, elapsedFall = 0;
   let aimWeight = 0;
   let lastStance = {};
   const base = createAnimalRigBase({id, assets, definition, model, mount: model.root,
-    hitRadius: giraffe ? 1.32 : 1.47, shadowRadius: giraffe ? .69 : .64,
+    // Include the forward reach of the face when the neck folds to crouch.
+    hitRadius: 1.47 * modelScale,
+    shadowRadius: (giraffe ? .69 : .64) * modelScale,
     poseEquipment(next) {
       if (bite) {
         // Cancel the equipment's individual display scale for the bite pad.
@@ -40,6 +43,9 @@ export function createSafariRig(id, assets, weaponId, definition) {
   });
   const { rig } = base;
   const { bodyRoot, rifle } = rig;
+  // The jaw socket follows the animal's proportions. The issued equipment
+  // keeps its world dimensions, including its receiver and muzzle offsets.
+  rifle.scale.setScalar(1 / modelScale);
 
   function poseWeapon(stance) {
     const weapon = base.weapon;
@@ -122,8 +128,10 @@ export function createSafariRig(id, assets, weaponId, definition) {
     motion = THREE.MathUtils.damp(motion, targetMotion, 16, dt);
     aimWeight = THREE.MathUtils.damp(aimWeight, targetAim, 15, dt);
     recoil = THREE.MathUtils.damp(recoil, firing ? 1 : 0, 25, dt);
-    crouch = THREE.MathUtils.damp(crouch, stance.crouch ?? 0, 18, dt);
-    stride += dt * (1.2 + Math.min(19, (stance.speed ?? 3 * motion) * (giraffe ? 3.8 : 3.3)));
+    // Physics already blends a giraffe through the doorway. Use that exact
+    // position even when the mouth is sampled between rendered frames.
+    crouch = stance.crouchBlend ?? THREE.MathUtils.damp(crouch, stance.crouch ?? 0, 18, dt);
+    stride += dt * (1.2 + Math.min(19, (stance.speed ?? 3 * motion) * (giraffe ? 3.8 : 3.3))) / modelScale;
     bodyRoot.position.y = 0;
     bodyRoot.quaternion.identity();
     model.setPose({phase: stride, speed: motion, stand, crouch, pitch: stance.pitch ?? 0,

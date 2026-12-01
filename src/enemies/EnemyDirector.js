@@ -306,6 +306,7 @@ export class EnemyDirector {
         characterId: enemy.characterId,
         height: enemy.collider.height,
         lionReady: enemy.lionStance?.ready ?? 0,
+        crouchBlend: enemy.passage?.blend,
         magazine: enemy.magazine,
         state: enemy.state,
         position: enemy.rig.root.position,
@@ -476,6 +477,10 @@ export class EnemyDirector {
       characterId,
       character,
       lionStance: character.readyBody ? new LionStance() : null,
+      passage: characterId === 'giraffe' ? {
+        folded: { radius: build.radius, height: build.crouchingHeight },
+        ahead: new THREE.Vector3(), lastMove: -Infinity, nextProbe: 0, low: false, blend: 0,
+      } : null,
       eyeHeight,
       weapon,
       spawnPosition: spawn.position.clone(),
@@ -738,6 +743,7 @@ export class EnemyDirector {
       if (!combatActive) continue;
       const stunned = this.isStunned?.(enemy.id);
       if (enemy.lionStance) this.updateLionStance(enemy, dt, playerAlive && !stunned);
+      if (enemy.passage) this.updateGiraffeClearance(enemy, dt);
       if (stunned) {
         enemy.renderMotion = 0;
         enemy.renderAim = 0;
@@ -813,6 +819,7 @@ export class EnemyDirector {
       !enemy.alive,
       {
         lionReady: enemy.lionStance?.ready ?? 0,
+        crouchBlend: enemy.passage?.blend,
         aimPoint: enemy.canSeePlayer ? enemy.aimPoint : null,
         reload: enemy.reloadTimer > 0 ? 1 - enemy.reloadTimer / enemy.weapon.emptyReloadDuration : 0,
         speed: enemy.renderMotion > 0 ? enemy.renderSpeed : 0,
@@ -820,6 +827,31 @@ export class EnemyDirector {
         forward: enemy.renderForward,
       },
     );
+  }
+
+  updateGiraffeClearance(enemy, dt) {
+    const passage = enemy.passage;
+    const moving = this.time - passage.lastMove <= 2 * dt;
+    if ((!moving && !passage.low && !passage.blend) || !this.physics?.capsuleClear) return;
+    const body = enemy.character.body;
+    if (this.time >= passage.nextProbe) {
+      passage.nextProbe = this.time + 0.12;
+      const position = enemy.rig.root.position;
+      // Keep the neck folded while the shoulders are underneath. Looking one
+      // body width ahead gives the head time to lower before reaching a lintel.
+      passage.low = passage.low && !this.physics.capsuleClear(position, body);
+      if (moving && !passage.low) {
+        tmpPoint.copy(position).addScaledVector(passage.ahead, body.radius * 2);
+        passage.low = !this.physics.capsuleClear(tmpPoint, body)
+          && this.physics.capsuleClear(tmpPoint, passage.folded);
+      }
+    }
+    const target = Number(passage.low);
+    if (target === passage.blend) return;
+    passage.blend = THREE.MathUtils.damp(passage.blend, target, 18, dt);
+    if (Math.abs(target - passage.blend) < .001) passage.blend = target;
+    enemy.collider.height = THREE.MathUtils.lerp(body.standingHeight, body.crouchingHeight, passage.blend);
+    enemy.eyeHeight = THREE.MathUtils.lerp(body.standingEye, body.crouchingEye, passage.blend);
   }
 
   updateLionStance(enemy, dt, active) {
@@ -1182,6 +1214,10 @@ export class EnemyDirector {
       }
     }
 
+    if (enemy.passage) {
+      enemy.passage.ahead.copy(tmpDelta).normalize();
+      enemy.passage.lastMove = this.time;
+    }
     tmpMoveStart.copy(enemy.rig.root.position);
     let moved = false;
     if (

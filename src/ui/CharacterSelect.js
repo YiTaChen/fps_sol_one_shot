@@ -3,7 +3,7 @@ import { CHARACTER_IDS, characterDefinition } from '../characters/Characters.js'
 export function characterPlaystyle(id) {
   switch (id) {
     case 'lion': return 'Run on all fours. Click to stand and fire. Walk while armed. Stop firing and aiming to stow automatically.';
-    case 'giraffe': return 'Carry the weapon in your jaws. Walk and fire on all fours, or crouch to lower your head.';
+    case 'giraffe': return 'Twice the height of an operator. Carry the weapon in your jaws and crouch under low doorways.';
     case 'yellow-duck':
     case 'white-duck': return 'Use low cover and hold your equipment with your wings.';
     default: return 'Use a shoulder-height sightline and crouch behind cover.';

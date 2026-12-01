@@ -197,6 +197,25 @@ function checkCharacterCast(director, physics) {
       }
     }
   }
+  const giraffe = director.enemies.find((enemy) => enemy.characterId === "giraffe");
+  director.physics.addStatic({ id: "market-lintel", min: [-30, 2.48, -10.7], max: [-26, 4.2, -9.15] });
+  const farSide = new THREE.Vector3(-28, .015, -15);
+  giraffe.rig.root.position.set(-28, .015, -5);
+  giraffe.rig.root.rotation.y = 0;
+  let passedUnderneath = false;
+  for (let i = 0; i < 360; i++) {
+    director.time += STEP;
+    director.updateGiraffeClearance(giraffe, STEP);
+    director._moveToward(giraffe, farSide, giraffe.moveSpeed, STEP);
+    const z = giraffe.rig.root.position.z;
+    if (z < -9.7 && z > -10.2) {
+      assert(giraffe.collider.height < 2.46 && giraffe.eyeHeight < 2.10);
+      passedUnderneath = true;
+    }
+  }
+  assert(passedUnderneath && giraffe.rig.root.position.z < -14, "giraffe patrol stuck at a market doorway");
+  assert.equal(giraffe.collider.height, giraffe.character.body.standingHeight, "patrol kept its neck folded outside");
+
   const lion = director.enemies.find((enemy) => enemy.characterId === "lion");
   const start = lion.rig.root.position.clone();
   const destination = start.clone().add(new THREE.Vector3(0, 0, -8));

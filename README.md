@@ -41,14 +41,14 @@ remembers your choice. Patrols draw from all five characters when you deploy.
 Retrying an operation keeps its cast.
 
 - **Giraffe** carries weapons in its mouth and walks and fires on all four hooves.
-  Its 2.36 m standing height gives it a high sightline. Crouch to lower its head.
+  Standing at 3.78 m, it is twice as tall as a human patrol officer. Crouch to lower its head.
 - **Lion** runs fastest on all fours. Click fire to rise onto its hind legs,
   draw its weapon and shoot. A quick tap fires once. It walks slowly while armed,
   then puts the weapon away and returns to all fours after combat input stops.
   [Watch one tap from draw to stow](artifacts/demo/lion-draw.webp).
 - **Ducks** hold equipment in their wings. The yellow duck is about 1.13 m tall
   and the white duck reaches 1.18 m at the tip of its forelock. Both can see less
-  over a one-metre barrier than the 1.86 m operator.
+  over a one-metre barrier than the 1.89 m operator.
 
 Press **V** to see your full character and its equipped weapon. The camera can
 look over either shoulder when cover blocks one side.

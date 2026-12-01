@@ -2,6 +2,12 @@
 // The white forelock adds height at the same scale.
 const duckScale = 1.13 / 1.78;
 
+// Measured boots to the top of the standard patrol's helmet equipment at rest.
+const operatorHeight = 1.8921;
+const giraffeHeight = 2 * operatorHeight;
+const sculptedGiraffeHeight = 2.35953; // From planted hooves to the tips of the ossicones.
+const giraffeScale = giraffeHeight / sculptedGiraffeHeight;
+
 function duck(plumage, name, { crown, standingHeight, eye, crouchingHeight, crouchingEye }) {
   return Object.freeze({
     id: `${plumage}-duck`, name, rig: 'duck', plumage,
@@ -19,7 +25,7 @@ function duck(plumage, name, { crown, standingHeight, eye, crouchingHeight, crou
 const characters = Object.freeze({
   human: Object.freeze({
     id: 'human', name: 'Operator', rig: 'human', plumage: null,
-    modelHeight: 1.865, modelScale: 1, body: null,
+    modelHeight: operatorHeight, modelScale: 1, body: null,
   }),
   'yellow-duck': duck('yellow', 'Yellow Duck', {
     crown: 1.782, standingHeight: 1.78, eye: 1.352, crouchingHeight: 1.40, crouchingEye: 1.050,
@@ -28,8 +34,15 @@ const characters = Object.freeze({
     crown: 1.865, standingHeight: 1.86, eye: 1.358, crouchingHeight: 1.44, crouchingEye: 1.051,
   }),
   giraffe: Object.freeze({
-    id: 'giraffe', name: 'Giraffe', rig: 'giraffe', modelScale: 1, modelHeight: 2.36,
-    body: Object.freeze({ standingHeight: 2.36, standingEye: 2.08, crouchingHeight: 1.67, crouchingEye: 1.44, radius: .39 }),
+    id: 'giraffe', name: 'Giraffe', rig: 'giraffe', modelScale: giraffeScale, modelHeight: giraffeHeight,
+    body: Object.freeze({
+      standingHeight: giraffeHeight,
+      standingEye: 2.08 * giraffeScale,
+      // Knees flex and the neck folds under the market arcade lintel.
+      crouchingHeight: 2.39,
+      crouchingEye: 2.02,
+      radius: 0.39 * giraffeScale,
+    }),
   }),
   lion: Object.freeze({
     id: 'lion', name: 'Lion', rig: 'lion', modelScale: 1, modelHeight: 1.11,

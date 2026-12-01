@@ -23,8 +23,8 @@ export class ShoulderCamera {
     this.active = false;
   }
 
-  clearance(direction, yaw, side, length) {
-    direction.set(side * BOOM.x, BOOM.y, BOOM.z).applyAxisAngle(UP, yaw).normalize();
+  clearance(direction, yaw, side, length, lift) {
+    direction.set(side * BOOM.x, lift, BOOM.z).applyAxisAngle(UP, yaw).normalize();
     this.across.crossVectors(UP, direction).normalize();
     let clearance = length;
     for (const [across, height] of FOOTPRINT) {
@@ -44,12 +44,17 @@ export class ShoulderCamera {
     const aimHit = this.physics.raycast(this.eye, this.aim, 100);
     this.target.copy(this.eye).addScaledVector(this.aim, Math.max(0.65, aimHit?.distance ?? 100));
 
-    const scale = Math.sqrt(player.bodyScale ?? 1);
-    const length = BOOM_LENGTH * scale;
+    const bodyScale = player.bodyScale ?? 1;
+    const scale = Math.sqrt(bodyScale);
+    // A long neck raises the eye almost two metres above an operator's.
+    // Give the giraffe room down to its hind hooves at level aim.
+    const giraffe = player.character?.id === 'giraffe';
+    const length = BOOM_LENGTH * (giraffe ? bodyScale : scale);
+    const lift = giraffe ? 0 : BOOM.y;
     const minimum = MIN_CLEARANCE * scale;
-    let clearance = this.clearance(this.offset, player.yaw, this.side, length);
+    let clearance = this.clearance(this.offset, player.yaw, this.side, length, lift);
     if (clearance < length * 0.70) {
-      const other = this.clearance(this.alternate, player.yaw, -this.side, length);
+      const other = this.clearance(this.alternate, player.yaw, -this.side, length, lift);
       // Keep a usable shoulder until changing sides gives noticeably more room.
       if (other >= minimum && (clearance < minimum || other > clearance + 0.35 * scale)) {
         this.side *= -1;

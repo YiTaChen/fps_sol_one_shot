@@ -23,6 +23,60 @@ function checkShoulderClearance() {
   assert.deepEqual(camera.position.toArray(), [0, 1, 0]);
 }
 
+async function checkGiraffeHeight(page) {
+  const heights = await page.evaluate(async () => {
+    const game = window.__CINDERLINE__;
+    // Measure normal standing height after the previous crouch and restart.
+    await window.__FPS_TEST__.step(45);
+    function bodyHeight(rig) {
+      const point = rig.root.position.clone();
+      let top = -Infinity;
+      let bottom = Infinity;
+      rig.root.updateWorldMatrix(true, true);
+      rig.root.traverse(mesh => {
+        const zone = mesh.userData.hitZone;
+        if (!mesh.isMesh || !zone || zone === 'weapon') return;
+        for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+          mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld);
+          top = Math.max(top, point.y);
+          bottom = Math.min(bottom, point.y);
+        }
+      });
+      return top - bottom;
+    }
+    const patrolHeight = id => {
+      const rig = game.enemies.enemies.find(enemy => enemy.characterId === id).rig;
+      for (let i = 0; i < 45; i++) rig.animate(1 / 60, 0, 0, false, 0, false);
+      return bodyHeight(rig);
+    };
+    const player = bodyHeight(game.playerAvatar);
+    const npc = patrolHeight('giraffe');
+    const human = patrolHeight('human');
+
+    const api = window.__FPS_TEST__;
+    if (game.state.shoulderView) {
+      api.setInput({ KeyV: true });
+      await api.step(1);
+    }
+    api.setInput({ crouch: true });
+    await api.step(45);
+    const point = game.player.position.clone();
+    game.context.animalMuzzle(point);
+    const eye = game.playerAvatar.eyeWorld(point).y - game.player.position.y;
+    return { player, npc, human, hidden: !game.playerAvatar.root.visible,
+      firstPersonEyeError: eye - game.player.eyeHeight };
+  });
+  assert(heights.hidden && Math.abs(heights.firstPersonEyeError) < .01,
+    'First-person crouched shots must sample the lowered mouth pose');
+  const expected = 2 * characterDefinition('human').modelHeight;
+  assert.equal(characterDefinition('giraffe').modelHeight, expected);
+  for (const height of [heights.player, heights.npc]) {
+    assert(Math.abs(height - expected) < .01, `Giraffe mesh measures ${height} m (${JSON.stringify(heights)})`);
+    // Patrol helmets and idle poses vary slightly between characters.
+    assert(Math.abs(height - 2 * heights.human) < .05, 'Giraffe should stand twice as tall as a human NPC');
+  }
+}
+
 async function checkLionFireTransition(page) {
   const poses = await page.evaluate(async () => {
     const game = window.__CINDERLINE__;
@@ -119,6 +173,7 @@ export async function runCharacterContract(page) {
     assert(result.first.every((id) => CHARACTER_IDS.includes(id)));
     assert.equal(new Set(result.first).size, Math.min(CHARACTER_IDS.length, result.first.length));
     assert.deepEqual(result.retry, result.first);
+    if (id === 'giraffe') await checkGiraffeHeight(page);
     if (id === 'lion') await checkLionFireTransition(page);
     await page.evaluate(() => window.__CINDERLINE__.events.emit('game:menu'));
   }

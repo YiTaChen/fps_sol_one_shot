@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import * as THREE from 'three';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld.js';
+import { characterBody } from '../src/characters/Characters.js';
 import { PlayerController } from '../src/player/PlayerController.js';
 
 const CAPSULE = Object.freeze({
@@ -238,6 +239,33 @@ export function runPhysicsStepContract() {
   }
   {
     const world = createWorld();
+    addBox(world, 'market-lintel', [0, 2.48, -2], [1, 3.9, 2]);
+    const input = { right: true, crouch: false };
+    const controller = new PlayerController({ physics: world, input });
+    const body = characterBody('giraffe');
+    controller.setCharacter('giraffe');
+    controller.teleport(new THREE.Vector3(-2, .003, 0));
+    const tick = (count) => {
+      for (let i = 0; i < count; i++) controller.fixedUpdate(1 / 60);
+    };
+    tick(60);
+    assert(controller.position.x < -body.radius, 'standing giraffe walked through the market lintel');
+    input.crouch = true;
+    tick(40);
+    input.right = false;
+    input.crouch = false;
+    tick(60);
+    assert(controller.position.x > 0 && controller.position.x < 1, 'giraffe did not enter the doorway');
+    assert(controller.crouched, 'giraffe rose while still under the lintel');
+    near(controller.eyeHeight, body.crouchingEye);
+    input.right = true;
+    tick(120);
+    assert(controller.position.x > 1 + body.radius && !controller.crouched);
+    near(controller.eyeHeight, body.standingEye);
+    controller.dispose();
+  }
+  {
+    const world = createWorld();
     addBox(world, 'lion-runway', [-10, -1, -100], [10, 0, -9]);
     addBox(world, 'lion-low-den', [-2, 1.17, -2], [2, 1.4, 2]);
     const input = { forward: true, sprint: true };
@@ -271,7 +299,7 @@ export function runPhysicsStepContract() {
     near(controller.snapshot.speed, runSpeed);
     controller.dispose();
   }
-  return { checks: 13, maxStepHeight: CAPSULE.maxStepHeight };
+  return { checks: 14, maxStepHeight: CAPSULE.maxStepHeight };
 }
 
 const invokedDirectly =

@@ -5,6 +5,8 @@ import { createDuckModel } from '../../src/characters/DuckModel.js';
 import { createEnemySharedAssets, createEnemySoldier } from '../../src/enemies/EnemySoldier.js';
 import { createArmoryEnvironment } from '../../src/ui/ArmoryPreview.js';
 
+const operatorHeight = characterDefinition('human').modelHeight;
+const tallestHeight = Math.max(...CHARACTER_IDS.map(id => characterDefinition(id).modelHeight));
 const width = 360, height = 418;
 const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
 renderer.setSize(width, height);
@@ -27,7 +29,7 @@ function light(color, strength, x, y, z) {
 }
 const key = light(0xffead1, 2.5, -3, 5, -4);
 key.castShadow = true;
-Object.assign(key.shadow.camera, { left: -1.7, right: 1.7, top: 2.35, bottom: -1.1, near: 0.1, far: 14 });
+Object.assign(key.shadow.camera, { left: -1.7, right: 1.7, top: tallestHeight, bottom: -1.1, near: 0.1, far: 14 });
 key.shadow.mapSize.set(1024, 1024);
 key.shadow.normalBias = 0.025;
 light(0xc4e1ff, 1.65, 2, 3, 3);
@@ -69,8 +71,6 @@ const portraits = {
 };
 
 // One camera scale and ground line let the cards serve as a size comparison.
-const operatorHeight = characterDefinition('human').modelHeight;
-const tallestHeight = Math.max(...CHARACTER_IDS.map(id => characterDefinition(id).modelHeight));
 camera.zoom = operatorHeight / tallestHeight;
 camera.updateProjectionMatrix();
 const centerY = 0.91 / camera.zoom;
