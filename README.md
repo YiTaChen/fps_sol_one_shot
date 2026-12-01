@@ -35,18 +35,25 @@ ship with the build. [Material provenance](artifacts/material-provenance.md)
 
 ## Gameplay
 
-Choose **Operator**, **Yellow Duck**, or **White Duck** on the start screen
+Choose **Operator**, **Yellow Duck**, **White Duck**, **Giraffe**, or **Lion**
 before deploying, opening the armory, or entering practice. The browser
-remembers your choice. Ducks hold equipment with their wings in first person;
-press **V** to see the full character and equipped weapon. The camera can
-look over either shoulder when cover blocks one side. Each new deployment
-shuffles the three appearances among patrols. Retrying keeps that patrol's cast.
-The operator stands about 1.86 m tall in gear. The yellow duck is about
-1.13 m tall and the white duck reaches 1.18 m at the tip of its forelock.
-At a one-metre barrier, a standing duck can show its crown while its eyes
-are still behind cover. Crouching lowers both its head and its hit area.
+remembers your choice. Patrols draw from all five characters when you deploy.
+Retrying an operation keeps its cast.
 
-![Yellow duck, human operator and white duck in Ash Market](artifacts/demo/patrol-characters.webp)
+- **Giraffe** carries weapons in its mouth and walks and fires on all four hooves.
+  Its 2.36 m standing height gives it a high sightline. Crouch to lower its head.
+- **Lion** runs fastest on all fours. Click fire to rise onto its hind legs,
+  draw its weapon and shoot. A quick tap fires once. It walks slowly while armed,
+  then puts the weapon away and returns to all fours after combat input stops.
+  [Watch one tap from draw to stow](artifacts/demo/lion-draw.webp).
+- **Ducks** hold equipment in their wings. The yellow duck is about 1.13 m tall
+  and the white duck reaches 1.18 m at the tip of its forelock. Both can see less
+  over a one-metre barrier than the 1.86 m operator.
+
+Press **V** to see your full character and its equipped weapon. The camera can
+look over either shoulder when cover blocks one side.
+
+![The five playable characters together in Ash Market](artifacts/demo/patrol-characters.webp)
 
 ### Relay Run
 
@@ -355,6 +362,7 @@ Evidence files:
 
 - [`artifacts/tests/smoke-report.json`](artifacts/tests/smoke-report.json)
 - [`artifacts/captures/manifest.json`](artifacts/captures/manifest.json)
+- [Giraffe, lion and mixed-patrol frame times at 720p and 1080p](artifacts/performance/animal-patrols.json)
 - [`artifacts/performance/moving-combat.json`](artifacts/performance/moving-combat.json)
 - [`artifacts/visual-review.md`](artifacts/visual-review.md)
 

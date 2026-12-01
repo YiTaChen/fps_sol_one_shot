@@ -236,7 +236,42 @@ export function runPhysicsStepContract() {
     assert(controller.crouched && controller.stanceHeight < 1, 'duck stood through the underside of a ramp');
     controller.dispose();
   }
-  return { checks: 12, maxStepHeight: CAPSULE.maxStepHeight };
+  {
+    const world = createWorld();
+    addBox(world, 'lion-runway', [-10, -1, -100], [10, 0, -9]);
+    addBox(world, 'lion-low-den', [-2, 1.17, -2], [2, 1.4, 2]);
+    const input = { forward: true, sprint: true };
+    const controller = new PlayerController({ physics: world, input });
+    controller.setCharacter('lion');
+    controller.teleport(new THREE.Vector3(0, .002, 0));
+    assert.equal(controller.canRaiseLion(), false, 'lion can draw into a ceiling lower than its crouched armed body');
+    controller.teleport(new THREE.Vector3(0, .002, -5));
+    assert.equal(controller.canRaiseLion(), true);
+    const advance = (frames, engage) => {
+      for (let i = 0; i < frames; i++) {
+        controller.updateLionStance(1/60, engage, true);
+        controller.fixedUpdate(1/60);
+      }
+    };
+    advance(60, false);
+    const runSpeed = controller.snapshot.speed;
+    assert(runSpeed > 8, 'four-foot lion has no running advantage');
+    advance(12, true);
+    assert(controller.eyeHeight > .9 && controller.eyeHeight < 1.47);
+    assert.equal(controller.snapshot.lionAction, 'raise');
+    advance(48, true);
+    near(controller.eyeHeight, 1.47);
+    near(controller.stanceHeight, 1.70);
+    assert(controller.snapshot.speed < 3 && !controller.snapshot.sprinting, 'upright lion can still sprint');
+    advance(54, false);
+    assert(controller.snapshot.lionReady > 0 && controller.snapshot.lionReady < 1);
+    assert.equal(controller.snapshot.lionAction, 'stow');
+    advance(45, false);
+    near(controller.eyeHeight, .90);
+    near(controller.snapshot.speed, runSpeed);
+    controller.dispose();
+  }
+  return { checks: 13, maxStepHeight: CAPSULE.maxStepHeight };
 }
 
 const invokedDirectly =

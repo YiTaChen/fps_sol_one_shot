@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { characterDefinition } from '../characters/Characters.js';
 import { WEAPON_DEFINITIONS } from './Arsenal.js';
+import { aimMountedShot } from './MountedShot.js';
 import { ProjectileSystem } from './ProjectileSystem.js';
 import { buildVariantModel } from './VariantModel.js';
 import { acquireWeaponSurfaces, makeWeaponMark } from './WeaponSurfaces.js';
 import { createGlovedPalm, finishFirstPersonHands } from './FirstPersonHands.js';
 import { bindFirstPersonWings } from './FirstPersonWings.js';
+import { bindSafariGrips } from './SafariGrips.js';
 
 const FORWARD = new THREE.Vector3();
 const RIGHT = new THREE.Vector3();
@@ -352,6 +354,8 @@ export class Rifle {
     this.forearms = [];
     this.character = 'human';
     this._wingBinding = null;
+    this._safariBinding = null;
+    this.animalReady = 0;
     this.inspectionArms = false;
     this._rng = new LocalRng('cinderline:weapon-spread');
     this._reloadFromEmpty = false;
@@ -492,9 +496,31 @@ export class Rifle {
     const definition = characterDefinition(id);
     this.character = definition.id;
     if (!this.forearms.length) return;
-    const plumage = definition.rig === 'duck' ? definition.plumage : null;
-    if (plumage) this._wingBinding ??= bindFirstPersonWings(this.forearms);
-    this._wingBinding?.set(plumage);
+    this._safariBinding?.set(null);
+    this._wingBinding?.set(null);
+    if (definition.rig === 'duck') {
+      this._wingBinding ??= bindFirstPersonWings(this.forearms);
+      this._wingBinding.set(definition.plumage);
+    } else if (id === 'lion' || id === 'giraffe') {
+      this._safariBinding ??= bindSafariGrips(this.weapon, this.forearms);
+      this._safariBinding.set(id);
+    }
+    this.animalReady = 0;
+    this._syncViewVisibility();
+  }
+
+  setAnimalReady(value) {
+    this.animalReady = clamp01(value);
+    this._syncViewVisibility();
+  }
+
+  createThrowGrip() {
+    return this._safariBinding?.throwGrip(this.character) ?? null;
+  }
+
+  _syncViewVisibility() {
+    this.root.visible = this.enabled && !this.snapshot.scoped
+      && (this.character !== 'lion' || this.animalReady > .12);
   }
 
   setEnabled(enabled) {
@@ -513,7 +539,7 @@ export class Rifle {
       }
       this._wingBinding?.pose(0, 0);
     }
-    this.root.visible = this.enabled && !this.snapshot.scoped;
+    this._syncViewVisibility();
     this._syncSnapshot();
   }
 
@@ -539,7 +565,7 @@ export class Rifle {
     this._syncSnapshot();
   }
 
-  fixedUpdate(dt) {
+  fixedUpdate(dt, postureInput = null) {
     if (!Number.isFinite(dt) || dt <= 0) return;
     this.projectiles.fixedUpdate(dt);
     this._time += dt;
@@ -579,10 +605,12 @@ export class Rifle {
     const wantsFire = this.triggerHeld || inputFire;
     const pressed = this.input?.consumeButtonPressed?.(0) || (wantsFire && !this.triggerWasDown);
     this.triggerWasDown = wantsFire;
-    if (pressed && !this.reloading && this.drawRemaining <= 0) this.triggerBuffer = 0.12;
-    if (inputADS !== this.adsWanted && this.input) this.setADS(inputADS);
+    const canUseWeapon = this.character !== 'lion' || (postureInput?.canFire ?? this.animalReady === 1);
+    if (!canUseWeapon) this.triggerBuffer = 0;
+    else if ((pressed || postureInput?.openingTap) && !this.reloading && this.drawRemaining <= 0) this.triggerBuffer = 0.12;
+    if (this.input) this.setADS(canUseWeapon && inputADS);
     if (inputPressed(this.input, this._inputLatch, 'reload', 'reload', 'KeyR', 'r')) {
-      if (this.requestReload()) this.triggerBuffer = 0;
+      if (canUseWeapon && this.requestReload()) this.triggerBuffer = 0;
     }
 
     this._playerSnapshot = this.context?.state?.player
@@ -593,12 +621,12 @@ export class Rifle {
       || this.drawRemaining > 0 || this._playerSnapshot?.sprinting
       || (this.options.boltCycle && this.fireCooldown > 0);
     if (busy) this.inspectRemaining = 0;
-    else if (inspectPressed) this.inspectRemaining = INSPECT_DURATION;
+    else if (inspectPressed && canUseWeapon) this.inspectRemaining = INSPECT_DURATION;
 
     if (this.options.melee) this._advanceSwing(dt);
     if (this.reloading) {
       this._fixedReload(dt);
-    } else if (this.drawRemaining <= 0 && this.fireCooldown <= 0
+    } else if (canUseWeapon && this.drawRemaining <= 0 && this.fireCooldown <= 0
       && (this.triggerBuffer > 0 || (this.options.automatic && wantsFire))) {
       this.triggerBuffer = 0;
       this._fire();
@@ -620,7 +648,7 @@ export class Rifle {
       && !this.triggerHeld && !this.input?.buttonDown?.(0) && this._firePose < 0.1;
     this.sprint = damp(this.sprint, canSprintPose ? 1 : 0, 11, dt);
     const cycling = this.options.boltCycle && this.fireCooldown > 0.2;
-    const canAim = this.adsWanted && !this.reloading && !cycling && this.drawRemaining <= 0;
+    const canAim = (this.character !== 'lion' || this.animalReady >= 1) && this.adsWanted && !this.reloading && !cycling && this.drawRemaining <= 0;
     this.ads = damp(this.ads, canAim ? 1 : 0, this.options.aimSpeed, dt);
 
     const speed = Number(player?.speed) || 0;
@@ -663,6 +691,14 @@ export class Rifle {
       POSE_POSITION.lerp(INSPECT_POSITION, presentation);
       POSE_QUATERNION.slerp(INSPECT_ROTATION, presentation);
     }
+    if (this.character === 'lion') {
+      const sheathed = 1 - THREE.MathUtils.smoothstep(this.animalReady, .12, 1);
+      POSE_POSITION.x += sheathed * .30;
+      POSE_POSITION.y -= sheathed * .80;
+      POSE_POSITION.z += sheathed * .18;
+      POSE_EULER.set(-.46 * sheathed, -.35 * sheathed, -.78 * sheathed, 'YXZ');
+      POSE_QUATERNION.multiply(TEMP_QUATERNION.setFromEuler(POSE_EULER));
+    }
     const exactCaptureADS = this.ads === 1
       && this.context?.state?.phase === 'capture';
     if (exactCaptureADS) {
@@ -697,9 +733,10 @@ export class Rifle {
     this._animateReload();
     this.poseInspectionArms(presentation);
     this._wingBinding?.pose(presentation, this.ads);
+    this._safariBinding?.pose(this.ads);
     this._updateAimRay();
     this._syncSnapshot();
-    this.root.visible = this.enabled && !this.snapshot.scoped;
+    this._syncViewVisibility();
   }
 
   poseInspectionArms(weight) {
@@ -753,6 +790,8 @@ export class Rifle {
       yaw: (pattern[1] + jitterYaw) * this.options.recoilScale,
     };
 
+    const mounted = this.context?.animalMuzzle?.(MUZZLE);
+    if (mounted) aimMountedShot(this.context.physics, this.rayOrigin, this.rayDirection, MUZZLE);
     this.projectiles.spawn({
       origin: this.rayOrigin,
       direction: this.rayDirection,
@@ -763,7 +802,7 @@ export class Rifle {
       headshotMultiplier: this.options.headshotMultiplier,
     });
 
-    this._worldMuzzle(MUZZLE);
+    if (!mounted) this._worldMuzzle(MUZZLE);
     TRACER_END.copy(MUZZLE).addScaledVector(this.rayDirection, this.options.tracerLength);
     emit(this.events, 'weapon:fire', {
       source: 'player',
@@ -1803,7 +1842,8 @@ export class Rifle {
     this._rng = acquireStream(this.context?.rng, this.spreadStream, seed);
     if (this._rng instanceof LocalRng) this._rng.reset(`${seed}:${this.spreadStream}`);
     else this._rng?.reset?.();
-    this.root.visible = true;
+    this.animalReady = 0;
+    this._syncViewVisibility();
     this.root.position.copy(this.hipPosition);
     this.root.quaternion.copy(HIP_QUATERNION);
     if (this.magazineMesh) {
@@ -1825,6 +1865,8 @@ export class Rifle {
     }
     this._disposers.length = 0;
     this.root.removeFromParent();
+    this._safariBinding?.dispose();
+    this._safariBinding = null;
     this._wingBinding?.dispose();
     this._wingBinding = null;
     this.root.traverse((object) => {

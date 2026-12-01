@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { characterBody } from '../characters/Characters.js';
+import { characterDefinition } from '../characters/Characters.js';
+import { LionStance } from '../characters/LionStance.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -19,6 +20,8 @@ const MANTLE_SAMPLE = new THREE.Vector3();
 const MANTLE_BEFORE = new THREE.Vector3();
 const DAMAGE_DIRECTION = new THREE.Vector3();
 const EULER = new THREE.Euler(0, 0, 0, 'YXZ');
+
+const HEIGHT_FIELDS = ['standingHeight', 'standingEye', 'crouchingHeight', 'crouchingEye'];
 
 const DEFAULTS = Object.freeze({
   maxHealth: 100,
@@ -329,7 +332,10 @@ export class PlayerController {
   }
 
   setCharacter(id) {
-    const body = characterBody(id) ?? this.operatorBody;
+    this.character = characterDefinition(id);
+    this.lionStance = this.character.readyBody ? new LionStance() : null;
+    if (this.lionStance) this.lowReadyCapsule = { radius: this.character.body.radius, height: this.character.readyBody.crouchingHeight };
+    const body = this.character.body ?? this.operatorBody;
     Object.assign(this.options, body);
     this.bodyScale = body.standingHeight / this.operatorBody.standingHeight;
     this.eyeHeight = this.crouched ? body.crouchingEye : body.standingEye;
@@ -343,7 +349,55 @@ export class PlayerController {
     this._syncSnapshot();
   }
 
+  // Start taking the weight on the hind legs only if the target pose fits.
+  // A low roof can allow a crouched firing stance while blocking a full stand.
+  canRaiseLion() {
+    if (this.sliding || this.mantling) return false;
+    if (this.stanceHeight >= this.lowReadyCapsule.height) return true;
+    if (this.physics?.capsuleClear?.(this.position, this.lowReadyCapsule) === false) return false;
+    RAY_ORIGIN.copy(this.position).addScaledVector(UP, this.stanceHeight - .04);
+    const rise = this.lowReadyCapsule.height - this.stanceHeight + .04;
+    return !this._raycast(RAY_ORIGIN, UP, rise);
+  }
+
+  updateLionStance(dt, engage, clear) {
+    const stance = this.lionStance;
+    const body = this.character.body, armed = this.character.readyBody;
+    const previous = stance.ready;
+    stance.advance(dt, engage, clear);
+    if (stance.ready === previous) return;
+    const options = this.options;
+    const crouch = clamp01((options.standingHeight - this.stanceHeight)
+      / (options.standingHeight - options.crouchingHeight));
+    for (const name of HEIGHT_FIELDS) {
+      options[name] = THREE.MathUtils.lerp(body[name], armed[name], stance.ready);
+    }
+    this.standingCapsule.height = options.standingHeight;
+    // Preserve crouch blending through the rise. Under an overhang, begin
+    // tucking the head and keep the capsule below the last clear height.
+    let height = THREE.MathUtils.lerp(options.standingHeight, options.crouchingHeight, crouch);
+    if (height > this.stanceHeight) {
+      this.capsule.height = height;
+      if (this.physics?.capsuleClear?.(this.position, this.capsule) === false) {
+        height = this.stanceHeight;
+        this.crouched = true;
+      }
+    }
+    const blend = clamp01((options.standingHeight - height) / (options.standingHeight - options.crouchingHeight));
+    this.stanceHeight = height;
+    this.eyeHeight = THREE.MathUtils.lerp(options.standingEye, options.crouchingEye, blend);
+    this.bodyScale = options.standingHeight / this.operatorBody.standingHeight;
+    this.capsule.height = height;
+    this.capsule.halfHeight = height * .5;
+  }
+
   reset() {
+    if (this.lionStance) {
+      this.lionStance.reset();
+      Object.assign(this.options, this.character.body);
+      this.standingCapsule.height = this.options.standingHeight;
+      this.bodyScale = this.options.standingHeight / this.operatorBody.standingHeight;
+    }
     this.position.copy(this.spawnPosition);
     this.previousPosition.copy(this.position);
     this.velocity.set(0, 0, 0);
@@ -507,7 +561,8 @@ export class PlayerController {
     readLook(this.input, this._lookDelta);
     if (!this._lookDelta.x && !this._lookDelta.y) return;
     const weapon = this.context?.state?.weapon;
-    const aiming = this.input?.buttonDown?.(2) && !weapon?.reloading && !weapon?.melee;
+    const aiming = this.input?.buttonDown?.(2) && (!this.lionStance || this.lionStance.ready === 1)
+      && !weapon?.reloading && !weapon?.melee;
     const scopeScale = aiming && weapon?.scope
       ? THREE.MathUtils.lerp(1, 0.43, weapon.ads ?? 0)
       : 1;
@@ -557,6 +612,7 @@ export class PlayerController {
       && this.grounded
       && sprintDown
       && moveY > 0.15
+      && !(this.lionStance?.phase > 0)
       && horizontalSpeed >= this.options.slideMinSpeed
     ) {
       this.sliding = true;
@@ -587,13 +643,15 @@ export class PlayerController {
     } else {
       const weapon = this.context?.state?.weapon;
       const aimWeight = weapon?.scope ? (weapon.ads ?? 0) : 0;
-      const mobility = (weapon?.mobility ?? 1) * (1 - 0.28 * aimWeight);
+      const posture = this.lionStance;
+      const load = posture ? THREE.MathUtils.lerp(1, weapon?.mobility ?? 1, posture.ready) : weapon?.mobility ?? 1;
+      const mobility = load * (1 - 0.28 * aimWeight) * (posture?.walkMultiplier ?? 1);
       const wantsSprint = sprintDown && moveY > 0.35 && !crouchDown && this.grounded && aimWeight < 0.5;
-      this.sprinting = wantsSprint;
+      this.sprinting = wantsSprint && (!posture || posture.ready < 0.5);
       const targetSpeed = crouchDown
         ? this.options.crouchSpeed
         : wantsSprint
-          ? this.options.sprintSpeed
+          ? THREE.MathUtils.lerp(this.options.sprintSpeed, this.options.walkSpeed, posture?.ready ?? 0)
           : this.options.walkSpeed;
       const hasWish = WISH.lengthSq() > 1e-5;
       const acceleration = this.grounded
@@ -992,6 +1050,9 @@ export class PlayerController {
     this.snapshot.lean = this.lean;
     this.snapshot.eyeHeight = this.eyeHeight;
     this.snapshot.stanceHeight = this.stanceHeight;
+    this.snapshot.lionReady = this.lionStance?.ready ?? 0;
+    this.snapshot.lionAction = this.snapshot.lionReady > 0 && this.snapshot.lionReady < 1
+      ? this.lionStance.hold > 0 ? 'raise' : 'stow' : '';
     this.snapshot.capsuleRadius = this.capsule.radius;
     this.snapshot.speed = Math.hypot(this.velocity.x, this.velocity.z);
     this.snapshot.moveState = this.moveState;

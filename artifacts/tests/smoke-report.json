@@ -1,11 +1,11 @@
 {
   "status": "passed",
-  "durationMs": 19872.632762,
+  "durationMs": 62235.937036,
   "results": [
     {
       "name": "physics step contract",
       "status": "passed",
-      "detail": "12 collision cases"
+      "detail": "13 collision cases"
     },
     {
       "name": "district route contract",
@@ -15,7 +15,7 @@
     {
       "name": "enemy AI contract",
       "status": "passed",
-      "detail": "±35°, 2.88s reaction, 100/240 hits"
+      "detail": "±35°, 2.88s reaction, 105/240 hits"
     },
     {
       "name": "local progression contract",
@@ -105,7 +105,7 @@
     {
       "name": "real ballistic combat",
       "status": "passed",
-      "detail": "target 100 → 0; player 100 → 87.95955292740837"
+      "detail": "target 100 → 44; player 100 → 87.95955292740837"
     },
     {
       "name": "objective victory loop",
@@ -175,11 +175,11 @@
     "httpErrors": []
   },
   "gameDiagnostics": {
-    "frameCount": 100,
+    "frameCount": 109,
     "medianFrameMs": 50.00000074505806,
     "p95FrameMs": 250,
     "medianFps": 19.99999970197678,
-    "elapsedMs": 15786.300000011921,
+    "elapsedMs": 55913.89999999991,
     "counters": {
       "listeners": 86,
       "enemies": 7,
@@ -188,26 +188,26 @@
     "errors": [],
     "renderer": {
       "memory": {
-        "geometries": 472,
-        "textures": 108
+        "geometries": 493,
+        "textures": 118
       },
       "render": {
-        "frame": 4233,
-        "calls": 357,
-        "triangles": 481113,
+        "frame": 5858,
+        "calls": 388,
+        "triangles": 494085,
         "points": 510,
         "lines": 0
       }
     },
     "rendererInfo": {
       "memory": {
-        "geometries": 472,
-        "textures": 108
+        "geometries": 493,
+        "textures": 118
       },
       "render": {
-        "frame": 4233,
-        "calls": 357,
-        "triangles": 481113,
+        "frame": 5858,
+        "calls": 388,
+        "triangles": 494085,
         "points": 510,
         "lines": 0
       }

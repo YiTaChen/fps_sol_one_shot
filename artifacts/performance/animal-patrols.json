@@ -1,0 +1,274 @@
+{
+  "scene": "Ash Market active-combat",
+  "seed": 20364035,
+  "appearanceSeed": 7843,
+  "browser": "Chrome, hardware WebGL2, device scale factor 1, frame limiter disabled",
+  "renderer": "ANGLE (AMD, ANGLE Metal Renderer: AMD Radeon Pro 560X, Unspecified Version)",
+  "warmupFrames": 120,
+  "measuredFramesPerRun": 600,
+  "simulation": "Fresh deployment after warmup. Move, sprint, fire and reload with seven NPCs. Each fixed simulation step renders one frame.",
+  "previousGitCommit": "41b4d69b3022f2edf511ad0b279ca9c580f8e836",
+  "samples": [
+    {
+      "revision": "previous",
+      "entry": "/assets/index-Cnzc_vAJ.js",
+      "player": "yellow-duck",
+      "patrol": [
+        "yellow-duck",
+        "human",
+        "white-duck",
+        "yellow-duck",
+        "human",
+        "white-duck",
+        "white-duck"
+      ],
+      "quality": "high",
+      "viewport": [
+        1280,
+        720
+      ],
+      "renderBuffer": [
+        1280,
+        720
+      ],
+      "medianFPS": 55.87,
+      "medianFrameMs": 17.9,
+      "p95FrameMs": 36.3,
+      "shots": 60,
+      "reloads": 2,
+      "distanceMetres": 30.05
+    },
+    {
+      "revision": "updated",
+      "entry": "/assets/index-DhqfnzRC.js",
+      "player": "yellow-duck",
+      "patrol": [
+        "yellow-duck",
+        "human",
+        "lion",
+        "giraffe",
+        "white-duck",
+        "giraffe",
+        "yellow-duck"
+      ],
+      "quality": "high",
+      "viewport": [
+        1280,
+        720
+      ],
+      "renderBuffer": [
+        1280,
+        720
+      ],
+      "medianFPS": 63.69,
+      "medianFrameMs": 15.7,
+      "p95FrameMs": 20.1,
+      "shots": 60,
+      "reloads": 2,
+      "distanceMetres": 30.05
+    },
+    {
+      "revision": "previous",
+      "entry": "/assets/index-Cnzc_vAJ.js",
+      "player": "yellow-duck",
+      "patrol": [
+        "yellow-duck",
+        "human",
+        "white-duck",
+        "yellow-duck",
+        "human",
+        "white-duck",
+        "white-duck"
+      ],
+      "quality": "high",
+      "viewport": [
+        1280,
+        720
+      ],
+      "renderBuffer": [
+        1280,
+        720
+      ],
+      "medianFPS": 65.36,
+      "medianFrameMs": 15.3,
+      "p95FrameMs": 19.8,
+      "shots": 60,
+      "reloads": 2,
+      "distanceMetres": 30.05
+    },
+    {
+      "revision": "updated",
+      "entry": "/assets/index-DhqfnzRC.js",
+      "player": "giraffe",
+      "patrol": [
+        "yellow-duck",
+        "human",
+        "lion",
+        "giraffe",
+        "white-duck",
+        "giraffe",
+        "yellow-duck"
+      ],
+      "quality": "high",
+      "viewport": [
+        1280,
+        720
+      ],
+      "renderBuffer": [
+        1280,
+        720
+      ],
+      "medianFPS": 66.23,
+      "medianFrameMs": 15.1,
+      "p95FrameMs": 19.8,
+      "shots": 60,
+      "reloads": 2,
+      "distanceMetres": 30.2
+    },
+    {
+      "revision": "updated",
+      "entry": "/assets/index-DhqfnzRC.js",
+      "player": "lion",
+      "patrol": [
+        "yellow-duck",
+        "human",
+        "lion",
+        "giraffe",
+        "white-duck",
+        "giraffe",
+        "yellow-duck"
+      ],
+      "quality": "high",
+      "viewport": [
+        1280,
+        720
+      ],
+      "renderBuffer": [
+        1280,
+        720
+      ],
+      "medianFPS": 66.67,
+      "medianFrameMs": 15,
+      "p95FrameMs": 22.8,
+      "shots": 45,
+      "reloads": 1,
+      "distanceMetres": 17.02
+    },
+    {
+      "revision": "updated",
+      "entry": "/assets/index-DhqfnzRC.js",
+      "player": "giraffe",
+      "patrol": [
+        "yellow-duck",
+        "human",
+        "lion",
+        "giraffe",
+        "white-duck",
+        "giraffe",
+        "yellow-duck"
+      ],
+      "quality": "high",
+      "viewport": [
+        1920,
+        1080
+      ],
+      "renderBuffer": [
+        1920,
+        1080
+      ],
+      "medianFPS": 34.36,
+      "medianFrameMs": 29.1,
+      "p95FrameMs": 33.4,
+      "shots": 60,
+      "reloads": 2,
+      "distanceMetres": 30.2
+    },
+    {
+      "revision": "updated",
+      "entry": "/assets/index-DhqfnzRC.js",
+      "player": "lion",
+      "patrol": [
+        "yellow-duck",
+        "human",
+        "lion",
+        "giraffe",
+        "white-duck",
+        "giraffe",
+        "yellow-duck"
+      ],
+      "quality": "high",
+      "viewport": [
+        1920,
+        1080
+      ],
+      "renderBuffer": [
+        1920,
+        1080
+      ],
+      "medianFPS": 35.09,
+      "medianFrameMs": 28.5,
+      "p95FrameMs": 34,
+      "shots": 45,
+      "reloads": 1,
+      "distanceMetres": 17.02
+    },
+    {
+      "revision": "updated",
+      "entry": "/assets/index-DhqfnzRC.js",
+      "player": "lion",
+      "patrol": [
+        "yellow-duck",
+        "human",
+        "lion",
+        "giraffe",
+        "white-duck",
+        "giraffe",
+        "yellow-duck"
+      ],
+      "quality": "medium",
+      "viewport": [
+        1920,
+        1080
+      ],
+      "renderBuffer": [
+        1920,
+        1080
+      ],
+      "medianFPS": 36.9,
+      "medianFrameMs": 27.1,
+      "p95FrameMs": 32.6,
+      "shots": 45,
+      "reloads": 1,
+      "distanceMetres": 17.02
+    },
+    {
+      "revision": "updated",
+      "entry": "/assets/index-DhqfnzRC.js",
+      "player": "lion",
+      "patrol": [
+        "yellow-duck",
+        "human",
+        "lion",
+        "giraffe",
+        "white-duck",
+        "giraffe",
+        "yellow-duck"
+      ],
+      "quality": "low",
+      "viewport": [
+        1920,
+        1080
+      ],
+      "renderBuffer": [
+        1574,
+        885
+      ],
+      "medianFPS": 57.14,
+      "medianFrameMs": 17.5,
+      "p95FrameMs": 22.7,
+      "shots": 45,
+      "reloads": 1,
+      "distanceMetres": 17.02
+    }
+  ]
+}

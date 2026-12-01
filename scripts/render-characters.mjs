@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { CHARACTER_IDS } from '../src/characters/Characters.js';
 import { assertNoPageErrors, attachDiagnostics, ensureServer, launchBrowser } from './lib/browserHarness.mjs';
 
-// Bake the actual game models once. The start screen only loads the three WebPs.
+// Bake the actual game models once. The start screen only loads the baked WebPs.
 const server = await ensureServer(process.env.FPS_BASE_URL ?? 'http://127.0.0.1:4186');
 let browser;
 try {

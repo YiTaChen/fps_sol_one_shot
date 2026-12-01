@@ -67,12 +67,12 @@ function createHarness(seed = 0x51a17e) {
   return { director, events, physics, player, scene, state };
 }
 
-function placePlayer(player, angleDegrees, distance = 14) {
+function placePlayer(player, angleDegrees, distance = 14, from = new THREE.Vector3()) {
   const angle = THREE.MathUtils.degToRad(angleDegrees);
   player.position.set(
-    Math.sin(angle) * distance,
+    from.x + Math.sin(angle) * distance,
     0.02,
-    -Math.cos(angle) * distance,
+    from.z - Math.cos(angle) * distance,
   );
   player.eyePosition.copy(player.position).addScaledVector(UP, 1.66);
 }
@@ -197,7 +197,34 @@ function checkCharacterCast(director, physics) {
       }
     }
   }
-  const shooter = director.enemies[0];
+  const lion = director.enemies.find((enemy) => enemy.characterId === "lion");
+  const start = lion.rig.root.position.clone();
+  const destination = start.clone().add(new THREE.Vector3(0, 0, -8));
+  director._moveToward(lion, destination, lion.moveSpeed, STEP);
+  const runDistance = lion.rig.root.position.distanceTo(start);
+  lion.rig.root.position.copy(start);
+  lion.state = EnemyState.AIM;
+  lion.canSeePlayer = true;
+  lion.aimPoint.copy(destination).y += 1;
+  const initialAmmo = lion.magazine;
+  for (let i = 0; i < 27; i++) director.updateLionStance(lion, STEP, true);
+  assert(lion.lionStance.ready > 0 && lion.lionStance.ready < 1);
+  director._fire(lion);
+  assert.equal(lion.magazine, initialAmmo, "a patrol lion fired before its paws reached the grip");
+  director.updateLionStance(lion, STEP, true);
+  assert.equal(lion.collider.height, lion.character.readyBody.standingHeight);
+  director._fire(lion);
+  assert.equal(lion.magazine, initialAmmo - 1, "the upright patrol lion did not fire");
+  director._moveToward(lion, destination, lion.moveSpeed, STEP);
+  assert(lion.rig.root.position.distanceTo(start) / runDistance < .6, "armed lion moved at its running speed");
+  lion.rig.root.position.copy(start);
+  lion.state = EnemyState.PATROL;
+  lion.canSeePlayer = false;
+  for (let i = 0; i < 54; i++) director.updateLionStance(lion, STEP, true);
+  assert(lion.lionStance.ready > 0 && lion.lionStance.ready < 1, "lion snapped back to running");
+  for (let i = 0; i < 16; i++) director.updateLionStance(lion, STEP, true);
+  assert.equal(lion.collider.height, lion.character.body.standingHeight);
+  const shooter = director.enemies.find((e) => e.characterId === 'human');
   const player = director.player;
   const build = characterBody("yellow-duck");
   director.state.characterId = "yellow-duck";
@@ -213,14 +240,14 @@ function checkCharacterCast(director, physics) {
   }
   unsubscribe();
   assert.deepEqual(clear, [false, true], "enemy fire should pass above a duck player and hit its breast");
-  physics.addStatic({ id: "low-counter", min: [-2, 0, -2.2], max: [12, 1.10, -1.9] });
+  physics.addStatic({ id: "low-counter", min: [-2, 0, -2.2], max: [CHARACTER_IDS.length * 5, 1.10, -1.9] });
   for (const enemy of director.enemies) {
     director._playerPosition.copy(enemy.rig.root.position).add(new THREE.Vector3(0, 1.65, -12));
     director._updatePerception(enemy, 0.2);
-    assert.equal(enemy.canSeePlayer, enemy.characterId === "human", "perception should follow the character's eyes over cover");
+    assert.equal(enemy.canSeePlayer, enemy.eyeHeight > 1.1, "perception should follow the character's eyes over cover");
   }
   for (const enemy of director.enemies) director.applyDamage(enemy.id, 1000, "torso");
-  stepDirector(director, 300);
+  stepDirector(director, CHARACTER_IDS.length * 100);
   assert.equal(director.spawnedCount, CHARACTER_IDS.length * 2);
   assert.deepEqual(new Set(director.enemies.slice(CHARACTER_IDS.length).map((enemy) => enemy.characterId)), new Set(CHARACTER_IDS),
     "reinforcements should draw from the same shuffled cast");
@@ -233,7 +260,7 @@ export function runEnemyAiContract() {
 
   resetEnemy(enemy);
   for (const angle of [-34, 34]) {
-    placePlayer(player, angle);
+    placePlayer(player, angle, 14, enemy.rig.eyeWorld?.(new THREE.Vector3()) ?? enemy.rig.root.position);
     director._resolvePlayer();
     director._updatePerception(enemy, enemy.perceptionInterval);
     assert.equal(
@@ -244,7 +271,7 @@ export function runEnemyAiContract() {
     enemy.detection = 0;
   }
   for (const angle of [-36, 36, 180]) {
-    placePlayer(player, angle);
+    placePlayer(player, angle, 14, enemy.rig.eyeWorld?.(new THREE.Vector3()) ?? enemy.rig.root.position);
     director._resolvePlayer();
     director._updatePerception(enemy, enemy.perceptionInterval);
     assert.equal(

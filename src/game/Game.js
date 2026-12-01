@@ -291,6 +291,9 @@ export class Game {
     this.rifle = new Rifle(this.context, WEAPON_DEFINITIONS.vesper);
     this.weaponInstances = new Map([["vesper", this.rifle]]);
     this.activeWeaponId = "vesper";
+    this.lionInput = { canFire: false, openingTap: false };
+    this.lionShotPending = false;
+    this.lionReleaseRequired = false;
     this.inOpeningArea = true;
     this.state.weapon = this.rifle.snapshot;
     this.state.weaponSnapshot = this.rifle.snapshot;
@@ -322,6 +325,12 @@ export class Game {
       && !(this.rifle.options.scope && this.rifle.ads > 0.52)
       && this.playerAvatar.weaponId === this.activeWeaponId
       ? this.playerAvatar.muzzleWorld(out) : null;
+    // Sample the articulated mount at the shot's fixed step, including in first person.
+    this.context.animalMuzzle = (out) => {
+      if (this.state.characterId !== "giraffe" && this.state.characterId !== "lion") return null;
+      this.updatePlayerAvatar(0, 1);
+      return this.playerAvatar.muzzleWorld(out);
+    };
     this.throwables = new Throwables(this.context, { enemies: this.enemies });
     this.enemies.visionOccluded = (from, to) => this.throwables.blocksVision(from, to);
     this.enemies.isStunned = (id) => this.throwables.isStunned(id);
@@ -419,6 +428,7 @@ export class Game {
   syncCharacter() {
     const id = this.state.characterId;
     if (this.playerAvatar?.characterId === id) return;
+    this.cancelLionTrigger();
     this.player.setCharacter(id);
     this.playerAvatar?.dispose();
     this.playerAvatar = createCharacterRig(-1, 0, this.enemies.sharedAssets, this.activeWeaponId, id);
@@ -491,9 +501,47 @@ export class Game {
     saveControls(this.state.controls);
   }
 
+  cancelLionTrigger() {
+    if (this.lionShotPending && this.player?.lionStance) this.player.lionStance.hold = 0;
+    this.lionShotPending = false;
+    this.lionReleaseRequired = this.input.buttonDown(0);
+  }
+
+  // A released click survives the rise, but never a swap, pause or obstruction.
+  updateLionTrigger(dt) {
+    const pose = this.player.lionStance;
+    if (!pose) return null;
+    const { rifle, input } = this;
+    const held = rifle.triggerHeld || input.buttonDown(0);
+    if (!held) this.lionReleaseRequired = false;
+    const pressed = input.buttonPressed(0) || (!rifle.triggerWasDown && held) || rifle.triggerBuffer > 0;
+    const attack = !this.lionReleaseRequired && !this.pendingThrow && !rifle.reloading && pressed;
+    if (pose.phase < 1 && attack) this.lionShotPending = true;
+    if (rifle.reloading) this.lionShotPending = false;
+    const sustain = pose.phase === 1 && !this.lionReleaseRequired
+      && (held || input.buttonDown(2) || rifle.reloading || rifle.swingElapsed !== null);
+    const engage = this.lionShotPending || attack || sustain || Boolean(this.pendingThrow);
+    const clear = !engage || this.player.canRaiseLion();
+    if (!clear) {
+      this.lionShotPending = false;
+      this.lionReleaseRequired = held;
+      if (this.pendingThrow) {
+        this.cancelThrow();
+        rifle.equip();
+      }
+    }
+    this.player.updateLionStance(dt, engage, clear);
+    rifle.setAnimalReady(pose.ready);
+    this.lionInput.canFire = pose.phase === 1 && clear && !this.lionReleaseRequired && !this.pendingThrow;
+    this.lionInput.openingTap = this.lionInput.canFire && this.lionShotPending && rifle.drawRemaining <= dt;
+    if (this.lionInput.openingTap) this.lionShotPending = false;
+    return this.lionInput;
+  }
+
   applyPause() {
     if (this.state.phase !== "playing") return;
     this.cancelThrow();
+    this.cancelLionTrigger();
     this.state.phase = "paused";
     this.relayMission?.clearHold();
     this.player.setEnabled(false);
@@ -554,6 +602,7 @@ export class Game {
     this.syncRelaySignals();
     this.rng.reset(this.state.seed);
     this.input.reset();
+    this.cancelLionTrigger();
     this.player.reset(this.state.seed);
     for (const weapon of this.weaponInstances.values()) {
       weapon.reset(this.state.seed);
@@ -591,6 +640,7 @@ export class Game {
     if (!id) return false;
     this.cancelThrow();
     if (this.activeWeaponId !== id) {
+      this.cancelLionTrigger();
       this.rifle.holster();
       let weapon = this.weaponInstances.get(id);
       if (!weapon) {
@@ -605,6 +655,7 @@ export class Game {
       this.state.weaponSnapshot = weapon.snapshot;
       this.events.emit("weapon:changed", { id, slot });
     }
+    if (this.player.lionStance) this.rifle.setAnimalReady(this.player.lionStance.ready);
     this.state.equippedSlot = slot;
     this.playerAvatar?.setWeapon(id);
     if (this.state.phase === "playing") {
@@ -636,6 +687,7 @@ export class Game {
       return false;
     }
     this.cancelThrow();
+    this.cancelLionTrigger();
     this.state.phase = "armory";
     this.state.preDeployment = preDeployment;
     this.relayMission?.clearHold();
@@ -708,11 +760,16 @@ export class Game {
   }
 
   startThrow(id) {
+    if (this.player.lionStance && !this.player.canRaiseLion()) return;
+    this.cancelLionTrigger();
     const item = this.enemies.sharedAssets.weapons.create(id);
     this.rifle.holster();
-    const hand = this.weaponInstances.get("vesper").rightSleeve.parent.clone(true);
-    hand.position.set(0.068, -0.035, 0.033);
-    hand.rotation.set(-0.74, 0.12, -0.62);
+    let hand = this.rifle.createThrowGrip();
+    if (!hand) {
+      hand = this.weaponInstances.get("vesper").rightSleeve.parent.clone(true);
+      hand.position.set(0.068, -0.035, 0.033);
+      hand.rotation.set(-0.74, 0.12, -0.62);
+    }
     this.throwView.add(item.root, hand);
     this.throwView.visible = true;
     this.pendingThrow = { id, elapsed: 0 };
@@ -725,6 +782,7 @@ export class Game {
     const windup = Math.sin(progress * Math.PI);
     this.throwView.position.set(0.29 + windup * 0.10, -0.33 + progress * 0.31,
       -0.49 + windup * 0.12 - progress * 0.19);
+    if (this.player.lionStance) this.throwView.position.y -= .65 * (1 - this.player.lionStance.ready);
     this.throwView.rotation.set(-0.55 + progress * 0.88, -0.17, -0.4 + progress * 0.52);
   }
 
@@ -738,6 +796,10 @@ export class Game {
 
   updateThrow(dt) {
     if (!this.pendingThrow) return;
+    if (this.player.lionStance && this.player.lionStance.phase < 1) {
+      this.updateThrowView();
+      return;
+    }
     this.pendingThrow.elapsed += dt;
     this.updateThrowView();
     if (this.pendingThrow.elapsed < THROW_WINDUP) return;
@@ -784,6 +846,7 @@ export class Game {
 
   finishMatch(result) {
     this.cancelThrow();
+    this.cancelLionTrigger();
     this.state.phase = result;
     let personalBest = false;
     if (result === "victory") this.economy.reward(CREDIT_REWARDS.victory);
@@ -829,12 +892,13 @@ export class Game {
     this.updateEquipmentInput();
     if (this.state.phase !== "playing") return;
     this.state.elapsed += dt;
+    const lionInput = this.updateLionTrigger(dt);
     this.player.fixedUpdate(dt);
     if (this.state.phase !== "playing") return;
     this.player.syncAimCamera();
     this.updateThrow(dt);
     if (this.shoulderCamera.active && this.state.shoulderView) this.updatePlayerAvatar(0, 1);
-    for (const weapon of this.weaponInstances.values()) weapon.fixedUpdate(dt);
+    for (const weapon of this.weaponInstances.values()) weapon.fixedUpdate(dt, weapon === this.rifle ? lionInput : null);
     if (this.state.phase !== "playing") return;
     this.throwables.fixedUpdate(dt);
     this.enemies.fixedUpdate(dt);
@@ -952,6 +1016,7 @@ export class Game {
       false,
       {
         aimDirection: this.rendering.camera.getWorldDirection(_avatarAim),
+        lionReady: snapshot.lionReady,
         crouch: THREE.MathUtils.clamp(1 - (player.stanceHeight - player.options.crouchingHeight)
           / (player.options.standingHeight - player.options.crouchingHeight), 0, 1),
         airborne: !snapshot.grounded,
@@ -1198,9 +1263,6 @@ export class Game {
             .copy(this.player.position)
             .addScaledVector(_captureDirection, 8.6);
           heroEnemy.rig.root.position.y = 0.015;
-          const chestY = heroEnemy.rig.root.position.y + heroEnemy.collider.height * 0.71;
-          this.player.pitch = Math.atan2(chestY - this.player.eyePosition.y, 8.6);
-          this.player.update(0, 1);
           heroEnemy.groundY = 0.015;
           heroEnemy.rig.lastGroundY = 0.015;
           heroEnemy.destination.copy(heroEnemy.rig.root.position);
@@ -1216,7 +1278,8 @@ export class Game {
           heroEnemy.detection = 1;
           heroEnemy.canSeePlayer = true;
           heroEnemy.reactionTimer = 0;
-          heroEnemy.aimPoint.copy(this.player.eyePosition);
+          heroEnemy.aimPoint.copy(this.player.position);
+          heroEnemy.aimPoint.y += this.player.stanceHeight * .62;
           heroEnemy.aimVelocity.set(0, 0, 0);
           heroEnemy.aimAlignment = 1;
           heroEnemy.accuracy = 1;
@@ -1226,8 +1289,14 @@ export class Game {
           heroEnemy.renderAim = 1;
           this.captureTargetId = heroEnemy.id;
           for (let frame = 0; frame < 72; frame += 1) {
-            heroEnemy.rig.animate(FIXED_STEP, 0, 1, frame > 64, 0, false);
+            if (heroEnemy.lionStance) this.enemies.updateLionStance(heroEnemy, FIXED_STEP, true);
+            heroEnemy.rig.animate(FIXED_STEP, 0, 1, frame > 64, 0, false, {
+              lionReady: heroEnemy.lionStance?.ready ?? 0, aimPoint: heroEnemy.aimPoint,
+            });
           }
+          const chestY = heroEnemy.rig.root.position.y + heroEnemy.collider.height * .71;
+          this.player.pitch = Math.atan2(chestY - this.player.eyePosition.y, 8.6);
+          this.player.update(0, 1);
         }
       }
       this.enemies.forceAlert(this.player.position);

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import * as THREE from 'three';
+import { PhysicsWorld } from '../src/physics/PhysicsWorld.js';
 import { EventBus } from '../src/core/EventBus.js';
 import { Rifle, WEAPON_DEFINITIONS } from '../src/weapons/index.js';
 
@@ -146,6 +147,29 @@ export function runArsenalContract() {
           if (id === 'yellow-duck') yellowMaterial = glove.material;
           else assert.notEqual(glove.material, yellowMaterial);
         }
+      }
+    }
+
+    {
+      const world = new PhysicsWorld();
+      const giraffe = makeWeapon('vesper', world.raycast.bind(world));
+      try {
+        const muzzle = new THREE.Vector3(.13, -.19, -1.4);
+        giraffe.weapon.setCharacter('giraffe');
+        giraffe.context.animalMuzzle = (out) => out.copy(muzzle);
+        const shots = [];
+        giraffe.context.events.on('weapon:fire', (shot) => shots.push(shot));
+        giraffe.weapon.triggerDown();
+        tick(giraffe.weapon, 1);
+        giraffe.weapon.triggerUp();
+        assert(shots[0].origin.distanceTo(muzzle) < .001, 'projectile did not originate at the mouth-mounted muzzle');
+        tick(giraffe.weapon, 20);
+        world.addStatic({id: 'near-cover', min: [-1, -1, -.6], max: [1, 1, -.55]});
+        giraffe.weapon.triggerDown();
+        tick(giraffe.weapon, 1);
+        assert(shots[1].origin.z > -.55 && shots[1].direction.z < 0, 'muzzle skipped the near face of cover');
+      } finally {
+        giraffe.weapon.dispose();
       }
     }
 

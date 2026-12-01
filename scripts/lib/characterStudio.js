@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CHARACTER_IDS, characterDefinition } from '../../src/characters/Characters.js';
+import { createSafariModel, preloadSafariCoat } from '../../src/characters/SafariModels.js';
 import { createDuckModel } from '../../src/characters/DuckModel.js';
 import { createEnemySharedAssets, createEnemySoldier } from '../../src/enemies/EnemySoldier.js';
 import { createArmoryEnvironment } from '../../src/ui/ArmoryPreview.js';
@@ -63,6 +64,8 @@ const portraits = {
   },
   // A shallower turn keeps the far eye and both ends of the bill in frame.
   duck: { create: createDuckModel, x: 2.72, z: -4.86 },
+  giraffe: { create: createSafariModel, x: 4.2, z: -3.6 },
+  lion: { create: createSafariModel, x: 3.8, z: -4.2 },
 };
 
 // One camera scale and ground line let the cards serve as a size comparison.
@@ -71,6 +74,8 @@ const tallestHeight = Math.max(...CHARACTER_IDS.map(id => characterDefinition(id
 camera.zoom = operatorHeight / tallestHeight;
 camera.updateProjectionMatrix();
 const centerY = 0.91 / camera.zoom;
+
+await preloadSafariCoat();
 
 window.renderCharacterPortrait = function (id) {
   const character = characterDefinition(id);

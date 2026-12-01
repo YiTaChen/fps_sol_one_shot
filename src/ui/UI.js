@@ -1,5 +1,5 @@
 import { ARMORY_STYLES, Armory } from "./Armory.js";
-import { characterSelect } from "./CharacterSelect.js";
+import { characterPlaystyle, characterSelect } from "./CharacterSelect.js";
 
 const CONTROL_FIELDS = `
   <h2 class="cl-setting-heading">Aim and camera</h2>
@@ -52,9 +52,9 @@ ${ARMORY_STYLES}
 }
 .cl-start.is-visible { place-items:safe center; }
 .cl-start .cl-panel {
-  width:min(1210px, calc(100vw - 80px)); grid-template-columns:minmax(325px, 1fr) minmax(370px, 1.1fr);
+  width:min(1440px, calc(100vw - 72px)); grid-template-columns:minmax(300px, .82fr) minmax(0, 1.6fr);
   grid-template-areas:"intro roster" "actions settings"; grid-template-rows:auto auto;
-  align-content:center; align-items:end; gap:22px clamp(32px,6vw,100px); padding:32px 0;
+  align-content:center; align-items:end; gap:22px clamp(26px,4vw,64px); padding:32px 0;
 }
 .cl-start-intro { grid-area:intro; }
 .cl-start .cl-button-row { grid-area:actions; align-self:start; }
@@ -66,7 +66,11 @@ ${ARMORY_STYLES}
   color:#f3ece0; margin-bottom:12px; padding:0; font-size:11px; font-weight:800;
   letter-spacing:.18em; text-shadow:0 1px 6px #060809;
 }
-.cl-character-cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.cl-character-cards { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:7px; }
+.cl-character-trait {
+  min-height:2.8em; margin:0; padding:9px 12px; background:#111b1def; border-left:2px solid var(--cl-accent);
+  color:#d9e2db; font:normal 13px/1.4 Arial,sans-serif; letter-spacing:.015em; text-transform:none;
+}
 .cl-character-card {
   position:relative; min-width:0; cursor:pointer; overflow:hidden; display:flex; flex-direction:column;
   border:1px solid #626966; background:#141e20; box-shadow:0 5px 18px #0004;
@@ -326,6 +330,10 @@ ${ARMORY_STYLES}
 .cl-kill-entry b { color:var(--cl-accent); margin-left:8px; }
 @keyframes cl-kill-in { 0%{opacity:0;transform:translateX(8px)} 9%,77%{opacity:1;transform:none} 100%{opacity:0} }
 .cl-pause-tip { position:absolute; left:50%; bottom:16px; transform:translateX(-50%); color:rgba(230,235,227,.45); font-size:8px; }
+@media (min-width:761px) and (max-width:1020px) {
+  .cl-character-cards { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .cl-character-art img { max-height:118px; object-fit:contain; }
+}
 @media (min-width:761px) and (max-width:860px) {
   .cl-start .cl-panel { width:calc(100vw - 36px); grid-template-columns:minmax(294px,.9fr) minmax(330px,1fr); gap:18px 22px; }
 }
@@ -338,7 +346,7 @@ ${ARMORY_STYLES}
   .cl-start .cl-mission { margin-top:13px; font-size:12px; line-height:1.5; }
   .cl-start .cl-kicker { margin-bottom:10px; }
   .cl-start .cl-title { font-size:60px; } .cl-start .cl-title small { margin-top:12px; }
-  .cl-character-cards { gap:6px; } .cl-character-name { font-size:10px; padding:8px 5px; gap:5px; }
+  .cl-character-cards { grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; } .cl-character-art img { max-height:112px; object-fit:contain; } .cl-character-name { font-size:10px; padding:8px 5px; gap:5px; }
   .cl-decoy { left:18px; } .cl-armory-hud { top:80px; left:18px; }
   .cl-utility-hud { bottom:76px; font-size:8px; }
   .cl-bottom-left{left:18px}.cl-bottom-right{right:18px} .cl-topbar{width:min(94vw,560px)}
@@ -673,7 +681,10 @@ export class UI {
     });
     const roster = this.root.querySelector('.cl-character-select');
     const chooseCharacter = (event) => {
-      if (event.target.checked) emit(this.events, 'character:select', { id: event.target.value });
+      if (!event.target.checked) return;
+      const id = event.target.value;
+      roster.querySelector('.cl-character-trait').textContent = characterPlaystyle(id);
+      emit(this.events, 'character:select', { id });
     };
     roster.addEventListener('change', chooseCharacter);
     this.domListeners.push(() => roster.removeEventListener('change', chooseCharacter));
@@ -871,7 +882,7 @@ export class UI {
     this._text('level', level);
     this._updateProgression(state);
     if (weapon.name) this._text('weaponName', weapon.name);
-    this._renderEquipment(state, weapon);
+    this._renderEquipment(state, weapon, player);
     this.last.kills = kills;
     this.last.elapsed = elapsed;
     this.nodes.healthMark.style.setProperty('--health-angle', `${health * 3.6}deg`);
@@ -912,7 +923,7 @@ export class UI {
     }
   }
 
-  _renderEquipment(state, weapon) {
+  _renderEquipment(state, weapon, player) {
     this.nodes.scope.classList.toggle('is-active', Boolean(weapon.scoped));
     this.nodes.ammoDisplay.hidden = Boolean(weapon.melee);
     const equipment = state.economy;
@@ -933,7 +944,9 @@ export class UI {
     this.nodes.utility.hidden = !anyUtility;
     const action = weapon.reloading ? 'Reloading'
       : weapon.action === 'draw' ? 'Equipping'
-        : weapon.action === 'bolt' ? 'Cycling' : '';
+        : weapon.action === 'bolt' ? 'Cycling'
+          : player.lionAction === 'raise' ? 'Rising'
+            : player.lionAction === 'stow' ? 'Stowing' : '';
     this._text('reload', action);
   }
 

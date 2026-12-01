@@ -6,6 +6,7 @@ import { createEnemyWardrobeGeometries, UNIFORMS } from './EnemyWardrobe.js';
 import { createSkinnedTrousers, createTrousersGeometry, trouserContactY } from './SoldierTrousers.js';
 import { WorldWeapons } from '../weapons/WorldWeapons.js';
 import { createDuckSharedAssets } from '../characters/DuckModel.js';
+import { createSafariSharedAssets } from '../characters/SafariModels.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -611,6 +612,7 @@ export function createEnemySharedAssets() {
   const wardrobe = createEnemyWardrobeGeometries(geometries, mergeGeometryParts);
   const weapons = new WorldWeapons();
   const ducks = createDuckSharedAssets();
+  const safari = createSafariSharedAssets();
 
   return {
     fabricMap,
@@ -625,8 +627,10 @@ export function createEnemySharedAssets() {
     wardrobe,
     weapons,
     ducks,
+    safari,
     dispose() {
       ducks.dispose();
+      safari.dispose();
       weapons.dispose();
       Object.values(geometries).forEach((geometry) => geometry.dispose());
       wardrobe.roles.forEach((role) => Object.values(role).forEach((geometry) => geometry.dispose()));

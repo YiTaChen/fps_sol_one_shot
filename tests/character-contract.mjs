@@ -23,6 +23,35 @@ function checkShoulderClearance() {
   assert.deepEqual(camera.position.toArray(), [0, 1, 0]);
 }
 
+async function checkLionFireTransition(page) {
+  const poses = await page.evaluate(async () => {
+    const game = window.__CINDERLINE__;
+    const api = window.__FPS_TEST__;
+    const pose = () => ({ ready: game.player.snapshot.lionReady, ammo: game.rifle.magazine,
+      height: game.player.capsule.height, eye: game.player.eyeHeight });
+    api.setInput({ ads: true });
+    await api.step(40);
+    const resting = pose();
+    api.setInput({ fire: true });
+    await api.step(1);
+    api.setInput({});
+    await api.step(12);
+    const rising = pose();
+    await api.step(18);
+    const standing = pose();
+    await api.step(120);
+    return { resting, rising, standing, stowed: pose() };
+  });
+  const { resting, rising, standing, stowed } = poses;
+  assert.equal(resting.ready, 0, 'aim alone raised the lion');
+  assert(rising.ready > 0 && rising.ready < 1 && rising.height > resting.height);
+  assert.equal(rising.ammo, resting.ammo, 'shot left before the paws reached the weapon');
+  assert.equal(standing.ready, 1);
+  assert.equal(standing.ammo, resting.ammo - 1, 'a released tap must fire exactly once');
+  assert(Math.abs(standing.eye - characterDefinition('lion').readyBody.standingEye) < .01);
+  assert.deepEqual(stowed, { ...resting, ammo: standing.ammo });
+}
+
 export async function runCharacterContract(page) {
   checkShoulderClearance();
   assert.equal(normalizeCharacter('retired-operator'), 'human');
@@ -38,10 +67,14 @@ export async function runCharacterContract(page) {
     const radio = card.getByRole('radio');
     const height = card.locator('small');
     assert(await height.isVisible());
-    assert.equal(await height.innerText(), `${definition.modelHeight.toFixed(2)} m`);
+    const heightText = definition.readyBody ? '1.11–1.70 m' : `${definition.modelHeight.toFixed(2)} m`;
+    assert.equal(await height.innerText(), heightText);
     assert.equal(await radio.getAttribute('aria-describedby'), await height.getAttribute('id'));
     await card.click();
     assert(await radio.isChecked());
+    const style = await start.locator('.cl-character-trait').innerText();
+    if (id === 'lion') assert.match(style, /stand and fire/i);
+    if (id === 'giraffe') assert.match(style, /jaws/i);
     await start.locator('[data-action="start"]').click();
     const result = await page.evaluate(async () => {
       const game = window.__CINDERLINE__;
@@ -86,6 +119,7 @@ export async function runCharacterContract(page) {
     assert(result.first.every((id) => CHARACTER_IDS.includes(id)));
     assert.equal(new Set(result.first).size, Math.min(CHARACTER_IDS.length, result.first.length));
     assert.deepEqual(result.retry, result.first);
+    if (id === 'lion') await checkLionFireTransition(page);
     await page.evaluate(() => window.__CINDERLINE__.events.emit('game:menu'));
   }
 }

@@ -27,6 +27,15 @@ const characters = Object.freeze({
   'white-duck': duck('white', 'White Duck', {
     crown: 1.865, standingHeight: 1.86, eye: 1.358, crouchingHeight: 1.44, crouchingEye: 1.051,
   }),
+  giraffe: Object.freeze({
+    id: 'giraffe', name: 'Giraffe', rig: 'giraffe', modelScale: 1, modelHeight: 2.36,
+    body: Object.freeze({ standingHeight: 2.36, standingEye: 2.08, crouchingHeight: 1.67, crouchingEye: 1.44, radius: .39 }),
+  }),
+  lion: Object.freeze({
+    id: 'lion', name: 'Lion', rig: 'lion', modelScale: 1, modelHeight: 1.11,
+    body: Object.freeze({ standingHeight: 1.11, standingEye: .90, crouchingHeight: .94, crouchingEye: .74, radius: .39 }),
+    readyBody: Object.freeze({ standingHeight: 1.70, standingEye: 1.47, crouchingHeight: 1.22, crouchingEye: 1.03, radius: .39 }),
+  }),
 });
 
 export const CHARACTER_IDS = Object.freeze(Object.keys(characters));
