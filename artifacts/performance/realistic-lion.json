@@ -1,0 +1,57 @@
+{
+  "scene": "Ash Market, moving combat with seven NPCs",
+  "player": "lion",
+  "seed": 20364035,
+  "appearanceSeed": 7843,
+  "viewport": [
+    1280,
+    720
+  ],
+  "preset": "high",
+  "gpu": "ANGLE (AMD, ANGLE Metal Renderer: AMD Radeon Pro 560X, Unspecified Version)",
+  "browser": "Chrome, WebGL2, device scale factor 1, frame limit disabled",
+  "method": "Two runs per revision in old, new, new, old order. Each run uses a fresh browser, 120 warmup frames, then a fresh deployment and 600 measured frames while moving, firing and reloading.",
+  "previousCommit": "b6724ebd741ed17cdbc0265744b6583e9baf5280",
+  "headTriangles": {
+    "near": 24256,
+    "distant": 6656
+  },
+  "samples": [
+    {
+      "version": "old",
+      "entry": "/assets/index-cxucKD9O.js",
+      "frames": 600,
+      "shots": 45,
+      "medianFps": 62.89,
+      "medianFrameMs": 15.9,
+      "p95FrameMs": 31.8
+    },
+    {
+      "version": "new",
+      "entry": "/assets/index-DY_xebly.js",
+      "frames": 600,
+      "shots": 45,
+      "medianFps": 62.5,
+      "medianFrameMs": 16,
+      "p95FrameMs": 36.7
+    },
+    {
+      "version": "new",
+      "entry": "/assets/index-DY_xebly.js",
+      "frames": 600,
+      "shots": 45,
+      "medianFps": 62.5,
+      "medianFrameMs": 16,
+      "p95FrameMs": 29.7
+    },
+    {
+      "version": "old",
+      "entry": "/assets/index-cxucKD9O.js",
+      "frames": 600,
+      "shots": 45,
+      "medianFps": 64.52,
+      "medianFrameMs": 15.5,
+      "p95FrameMs": 29.1
+    }
+  ]
+}

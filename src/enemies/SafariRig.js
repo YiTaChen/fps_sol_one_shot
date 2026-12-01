@@ -13,6 +13,9 @@ const turn = new THREE.Quaternion();
 const carried = new THREE.Quaternion();
 const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const carryAngle = new THREE.Quaternion().setFromEuler(new THREE.Euler(-.10, -Math.PI + .08, -.17, 'YXZ'));
+const stockedCarryAngle = new THREE.Quaternion().setFromEuler(new THREE.Euler(-.10, -Math.PI - .13, -.17, 'YXZ'));
+const outsideShoulder = new THREE.Quaternion().setFromEuler(new THREE.Euler(.12, -Math.PI/2, -.26, 'YXZ'));
+const fromFlank = new THREE.Quaternion();
 const fallAxis = new THREE.Vector3();
 const alongPad = new THREE.Vector3(1, 0, 0);
 const biteEnd = new THREE.Vector3();
@@ -83,26 +86,34 @@ export function createSafariRig(id, assets, weaponId, definition) {
       return;
     }
 
-    stowed.set(.247, .050, -.09);
+    const longStock = weapon.pose === 'long';
+    stowed.set(.263, .036, longStock ? -.145 : -.175);
     model.chest.localToWorld(stowed);
     bodyRoot.worldToLocal(stowed);
     model.chest.getWorldQuaternion(carried);
-    carried.premultiply(bodyRoot.getWorldQuaternion(turn).invert()).multiply(carryAngle);
+    carried.premultiply(bodyRoot.getWorldQuaternion(turn).invert()).multiply(longStock ? stockedCarryAngle : carryAngle);
 
     // The rifle clears the outside of the mane and shoulder on its way to
     // the chest; the reverse path returns it to the same keeper on the flank.
     const transfer = THREE.MathUtils.smoothstep(stand, .40, .95);
     const reach = Math.sin(Math.PI * transfer);
     const tilt = pitch * aimWeight;
-    drawn.set(compact ? .22 : .145, eye.y - (weapon.pose === 'long' ? .467 : .393) - .11 * reload +
-      Math.min(0, Math.sin(tilt)) * .26 + .07 * swing,
-      eye.z - (compact ? .11 : .13) - .08 * aimWeight + .04 * recoil);
+    const raisedMuzzle = Math.max(0, Math.sin(tilt));
+    const shoulderOffset = compact ? .232 : longStock ? .193 : .157;
+    const chestDrop = longStock ? .550 : weapon.supportGrip ? .510 : .425;
+    drawn.set(shoulderOffset + raisedMuzzle * .060,
+      eye.y - chestDrop - .11 * reload + Math.min(0, Math.sin(tilt)) * .26 + .07 * swing,
+      eye.z + (compact ? .012 : -.022) - .045 * aimWeight - raisedMuzzle * .14 + .04 * recoil);
     rifle.position.lerpVectors(stowed, drawn, transfer);
-    rifle.position.x += reach * (weapon.pose === 'long' ? .255 : .19);
-    rifle.position.y -= reach * (weapon.pose === 'long' ? .139 : .078);
+    rifle.position.x += reach * (longStock ? .345 : .21);
+    rifle.position.y -= reach * (longStock ? .175 : .088);
     euler.set(-.09 + tilt + .08 * recoil + .26 * reload + .4 * throwing,
       yaw * aimWeight + .31 * (1 - aimWeight) + .85 * swing, -.05 - .35 * reload - .28 * swing, 'YXZ');
-    rifle.quaternion.copy(carried).slerp(turn.setFromEuler(euler), transfer);
+    // Swing around the outside shoulder even when looking steeply down. A
+    // direct 180-degree turn can take its shortest arc through the haunch.
+    fromFlank.copy(carried).slerp(outsideShoulder, transfer);
+    turn.setFromEuler(euler).slerp(outsideShoulder, 1 - transfer);
+    rifle.quaternion.copy(fromFlank).slerp(turn, transfer);
     rifle.updateMatrix();
     rightPaw.copy(weapon.rightGrip).applyMatrix4(weapon.root.matrix).applyMatrix4(rifle.matrix);
     if (weapon.supportGrip) {
@@ -134,7 +145,7 @@ export function createSafariRig(id, assets, weaponId, definition) {
     stride += dt * (1.2 + Math.min(19, (stance.speed ?? 3 * motion) * (giraffe ? 3.8 : 3.3))) / modelScale;
     bodyRoot.position.y = 0;
     bodyRoot.quaternion.identity();
-    model.setPose({phase: stride, speed: motion, stand, crouch, pitch: stance.pitch ?? 0,
+    model.setPose({phase: stride, speed: motion, gaitSpeed: stance.speed ?? 0, stand, crouch, pitch: stance.pitch ?? 0,
       recoil, forward: stance.forward ?? 1, strafe: stance.strafe ?? 0, airborne: stance.airborne, hit});
     poseWeapon(stance);
     base.shadow.scale.set(.81, 1.22 - .27 * stand, 1);

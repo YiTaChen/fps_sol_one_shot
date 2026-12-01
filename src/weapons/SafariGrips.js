@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { loft as sculptLoft } from '../characters/SafariSculpt.js';
+import { acquireLionCoatMaterial, releaseLionCoatMaterial, lionSurface } from '../characters/LionCoat.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 function paint(geometry, hex) {
@@ -82,22 +84,46 @@ function join(parts) {
 }
 
 function paw(side) {
-  const fur = 0xe6a849, toes = 0xf6c675;
-  const parts = [loft([
-    [.012, .000,-.053,.005,.007], [.012,-.009,-.034,.038,.039],
-    [.014,-.020,.010,.063,.062], [.021,-.036,.046,.051,.048],
-    [.046,-.072,.099,.052,.054], [.090,-.122,.176,.055,.058],
-    [.131,-.164,.255,.059,.057], [.163,-.226,.325,.066,.061],
-    [.174,-.260,.352,.001,.001],
-  ], fur)];
-  for (const [index, z] of [-.026,-.009,.009,.024].entries()) {
-    const height = .015 - Math.abs(index - 1) * .005;
-    parts.push(oval(toes, -.008, height - index * .009, z, .046,.024,.021, .03, .39));
+  const fur = 0xb89366, buff = 0xd3bb94;
+  // In the drawn stance the folded wrist rises to the metacarpal pad.
+  // Four compact digits curl over the item, with the outer two set back.
+  const wrist = loft([
+    [.020,-.005,-.056,.012,.011], [.022,-.006,-.036,.041,.040],
+    [.024,-.018,-.003,.066,.057], [.024,-.033,.029,.062,.055],
+    [.029,-.050,.061,.047,.041], [.050,-.074,.102,.048,.052],
+    [.085,-.112,.164,.054,.063], [.125,-.155,.226,.058,.067],
+    [.160,-.207,.296,.065,.070], [.178,-.259,.354,.051,.053],
+    [.186,-.289,.390,.002,.003],
+  ], fur);
+  const colors = wrist.attributes.color, normals = wrist.attributes.normal;
+  const upper = new THREE.Color(0xad895f), underside = new THREE.Color(buff), tint = new THREE.Color();
+  for (let i = 0; i < colors.count; i++) {
+    const inner = THREE.MathUtils.smoothstep(-normals.getX(i) - .35 * normals.getY(i), -.35, 1);
+    tint.copy(upper).lerp(underside, .62 * inner);
+    colors.setXYZ(i, tint.r, tint.g, tint.b);
   }
-  for (const [i, z] of [-.018,.005,.026].entries()) {
-    parts.push(oval(0xeeb562, .033, .012 - i*.007, z, .031,.027,.017, -.15, -.3));
+  const hair = {flow:[-.38,.49,-1]};
+  const parts = [lionSurface(wrist,'coat',hair)];
+  for (const [i,z] of [-.046,-.016,.015,.044].entries()) {
+    const outer = i === 0 || i === 3;
+    const y = (outer ? .022 : .032) - .002 * i;
+    const x = .004 + (outer ? .006 : -.004);
+    // In dorsal view each toe grows out of the same metacarpus. The
+    // metacarpophalangeal joints stay buried under the continuous coat.
+    const digit = sculptLoft([
+      [x+.041,y-.030,z+.001,.009,.012],[x+.036,y-.019,z,.016,.017],
+      [x+.022,y-.007,z-.001,.019,.018],[x+.004,y+.001,z-.003,.018,.017],
+      [x-.011,y-.001,z-.008,.017,.016],[x-.022,y-.008,z-.014,.013,.013],
+      [x-.025,y-.014,z-.019,.007,.008],[x-.026,y-.017,z-.019,.003,.003],
+    ], i===3 ? 0xb99770 : 0xc0a079, {axis:[0,0,1],sides:18,steps:2});
+    parts.push(lionSurface(digit,'muzzle',{flow:[-1,.22,-.30]}));
+    const pad = oval(0x68594a,x-.017,y-.012,z-.008,.013,.008,.010,0,-.2);
+    parts.push(lionSurface(pad,'skin'));
   }
-  parts.push(oval(0xecb768, .036, -.043, -.020, .020,.025,.023,-.23));
+  const heel = oval(0x655448,-.025,-.024,.001,.016,.027,.031,-.10,-.17);
+  parts.push(lionSurface(heel,'skin'));
+  // Small carpal pad on the inside of each foreleg, behind the wrist.
+  parts.push(lionSurface(oval(0x756754,.013,-.081,.096,.010,.016,.017,-.3,-.15),'skin'));
   const geo = join(parts);
   if (side < 0) {
     geo.scale(-1, 1, 1);
@@ -152,6 +178,7 @@ function acquire() {
     shared = {
       bite: padShape(), snout: snout(), paws: [paw(1), paw(-1)],
       material: new THREE.MeshStandardMaterial({vertexColors: true, roughness: .76}),
+      pelt: acquireLionCoatMaterial(),
     };
   }
   users++;
@@ -161,6 +188,7 @@ function release() {
   if (--users !== 0) return;
   for (const geo of [shared.bite, shared.snout, ...shared.paws]) geo.dispose();
   shared.material.dispose();
+  releaseLionCoatMaterial();
   shared = null;
 }
 
@@ -174,7 +202,7 @@ export function createBiteGrip() {
 export function bindSafariGrips(weapon, arms) {
   const data = acquire();
   const paws = arms.map((arm, i) => {
-    const mesh = new THREE.Mesh(data.paws[i], data.material);
+    const mesh = new THREE.Mesh(data.paws[i], data.pelt);
     mesh.name = i === 0 ? 'right-lion-paw' : 'left-lion-paw';
     if (i === 1) mesh.position.set(-.027, .008, .002);
     arm.glove.parent.add(mesh);

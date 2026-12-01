@@ -1,5 +1,11 @@
 import * as THREE from 'three';
+import {
+  acquireLionCoatMaterial, releaseLionCoatMaterial, acquireLionFringeMaterial,
+  releaseLionFringeMaterial, createLionFaceMaterial,
+} from './LionCoat.js';
 import { characterDefinition } from './Characters.js';
+import { flexLionHips } from './LionBody.js';
+import { lionHead } from './LionHead.js';
 import { sculptSpecies } from './SafariSpecies.js';
 
 const standalone = new Map();
@@ -31,8 +37,13 @@ preloadSafariCoat();
 function resourceFor(cache, id, owners) {
   let shared = cache.get(id);
   if (shared) return shared;
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74 });
-  shared = { geometry: sculptSpecies(id), material, instances: owners, released: false };
+  const material = id === 'lion' ? acquireLionCoatMaterial()
+    : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74 });
+  shared = { id, geometry: sculptSpecies(id), material, instances: owners, released: false };
+  if (id === 'lion') {
+    shared.headMaterials = [material, acquireLionFringeMaterial(), createLionFaceMaterial(shared)];
+    shared.distantHead = lionHead(true);
+  }
   cache.set(id, shared);
   if (id === 'giraffe') {
     const install = (image) => {
@@ -56,8 +67,17 @@ function release(shared) {
   shared.released = true;
   const { torso, neck, tail, head, front, hind } = shared.geometry;
   for (const geo of [torso, neck, tail, head, front.skin, front.foot, hind.skin, hind.foot]) geo?.dispose();
-  shared.material.map?.dispose();
-  shared.material.dispose();
+  if (shared.id === 'lion') {
+    shared.distantHead.dispose();
+    const face = shared.headMaterials[2];
+    face.map?.dispose();
+    face.dispose();
+    releaseLionFringeMaterial();
+    releaseLionCoatMaterial();
+  } else {
+    shared.material.map?.dispose();
+    shared.material.dispose();
+  }
 }
 
 export function createSafariSharedAssets() {
@@ -103,22 +123,36 @@ export function createSafariModel(id, assets) {
   const root = new THREE.Group();
   root.name = id;
   const chest = joint(root, id + '-pelvis');
-  function part(parent, name, geometry, hitZone) {
-    const mesh = new THREE.Mesh(geometry, shared.material);
+  function part(parent, name, geometry, hitZone, material = shared.material) {
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.name = name;
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.userData.hitZone = hitZone;
     parent.add(mesh);
     return mesh;
   }
-  part(chest, id + '-coat', geo.torso, 'torso');
+  const trunk = part(chest, id + '-coat', geo.torso, 'torso');
   const neck = lion ? chest : joint(chest, 'giraffe-neck-base', 0, 0.085, -0.463);
   if (!lion) part(neck, 'spotted-neck-and-kerchief', geo.neck, 'torso');
-  const head = lion ? joint(chest, 'lion-head', 0, 0.31, -0.65) : joint(neck, 'giraffe-head', 0, 0.915, -0.18);
-  part(head, lion ? 'face-and-mane' : 'face-ears-and-ossicones', geo.head, 'head');
+  const head = lion ? joint(chest, 'lion-head', 0, 0.195, -0.90) : joint(neck, 'giraffe-head', 0, 0.915, -0.18);
+  const face = part(head, lion ? 'face-and-mane' : 'face-ears-and-ossicones', geo.head, 'head', shared.headMaterials);
+  if (lion) {
+    // Distance only changes drawing detail. A shot at the same spot always
+    // picks the same surface, including when the player uses a scope.
+    face.raycast = function (raycaster, hits) {
+      const drawn = this.geometry;
+      this.geometry = geo.head;
+      try {
+        THREE.Mesh.prototype.raycast.call(this, raycaster, hits);
+      } finally {
+        this.geometry = drawn;
+      }
+    };
+  }
   const eyeAnchor = joint(head, 'eye-line', 0, lion ? 0.06 : 0.08, lion ? -0.172 : -0.135);
   const jawSocket = joint(head, 'jaw-socket', lion ? 0.087 : 0.122, lion ? -0.055 : -0.087, lion ? -0.223 : -0.242);
-  const tail = joint(chest, 'tail-root', 0, lion ? 0.055 : 0.056, lion ? 0.212 : 0.264);
+  const tail = joint(chest, 'tail-root', 0, lion ? 0.125 : 0.056, lion ? 0.364 : 0.264);
+  const tailHome = tail.position.clone();
   part(tail, 'tail-and-tuft', geo.tail, 'torso');
 
   const legs = [];
@@ -128,7 +162,7 @@ export function createSafariModel(id, assets) {
       const name = (front ? 'fore' : 'hind') + (side < 0 ? '-left' : '-right');
       const zone = front && lion ? 'arm' : 'leg';
       const anchor = lion
-        ? new THREE.Vector3(side * (front ? 0.154 : 0.151), front ? 0.09 : 0.042, front ? -0.505 : 0.094)
+        ? new THREE.Vector3(side * (front ? 0.146 : 0.120), front ? 0.115 : 0.076, front ? -0.625 : 0.209)
         : new THREE.Vector3(side * (front ? 0.141 : 0.139), front ? -0.091 : -0.092, front ? -0.432 : 0.127);
       const limb = new LimbSkin(type.skin, shared.material);
       limb.name = name + '-leg';
@@ -140,10 +174,21 @@ export function createSafariModel(id, assets) {
       shin.position.y = -type.upperLength;
       limb.add(thigh);
       thigh.add(shin);
+      const bones = [thigh, shin];
+      let pastern, toes;
+      if (type.pasternLength) {
+        pastern = new THREE.Bone();
+        pastern.position.y = -type.lowerLength;
+        shin.add(pastern);
+        toes = new THREE.Bone();
+        toes.position.y = -type.pasternLength;
+        pastern.add(toes);
+        bones.push(pastern, toes);
+      }
       limb.updateWorldMatrix(true, true);
-      const skeleton = new THREE.Skeleton([thigh, shin]);
+      const skeleton = new THREE.Skeleton(bones);
       limb.bind(skeleton, new THREE.Matrix4());
-      limb.boundingSphere = new THREE.Sphere(new THREE.Vector3(), type.upperLength + type.lowerLength + 0.13);
+      limb.boundingSphere = new THREE.Sphere(new THREE.Vector3(), type.upperLength + type.lowerLength + (type.pasternLength ?? 0) + 0.13);
       legs.push({
         front,
         side,
@@ -151,6 +196,7 @@ export function createSafariModel(id, assets) {
         type,
         limb,
         shin,
+        pastern, toes,
         skeleton,
         foot: part(root, name + (lion ? '-paw' : '-hoof'), type.foot, zone),
         end: new THREE.Vector3(),
@@ -164,14 +210,25 @@ export function createSafariModel(id, assets) {
   const bend = new THREE.Vector3(),
     delta = new THREE.Vector3(),
     aimPoint = new THREE.Vector3();
-  const modelEye = new THREE.Vector3(),
-    lowerQ = new THREE.Quaternion();
+  const modelEye = new THREE.Vector3(), hock = new THREE.Vector3();
+  const lowerQ = new THREE.Quaternion(), pasternQ = new THREE.Quaternion();
   let upright = 0,
     crouched = 0;
   function solve(leg, target, gripping = false) {
     const { type, anchor, side, front } = leg;
-    shoulder.copy(anchor).applyQuaternion(chest.quaternion).add(chest.position);
-    direction.subVectors(target, shoulder);
+    shoulder.copy(anchor);
+    if (lion && !front) flexLionHips(shoulder, upright);
+    shoulder.applyQuaternion(chest.quaternion).add(chest.position);
+    // Fold the feline wrist/hock independently of the elbow/stifle. A paw
+    // resting on equipment has its wrist behind it, off the sightline.
+    let endpoint = target;
+    if (leg.pastern) {
+      const inclination = front ? lerp(.18, 1.73, gripping ? upright : 0) : lerp(.43, .31, upright);
+      hock.set(0, Math.cos(inclination), Math.sin(inclination))
+        .multiplyScalar(type.pasternLength).add(target);
+      endpoint = hock;
+    }
+    direction.subVectors(endpoint, shoulder);
     const distance = Math.max(0.001, direction.length());
     direction.multiplyScalar(1 / distance);
     const stretch = Math.max(1, distance / (type.upperLength + type.lowerLength - 0.001));
@@ -186,15 +243,22 @@ export function createSafariModel(id, assets) {
     leg.limb.position.copy(shoulder);
     leg.limb.scale.setScalar(stretch);
     leg.limb.quaternion.setFromUnitVectors(down, delta.subVectors(knee, shoulder).normalize());
-    lowerQ.setFromUnitVectors(down, delta.subVectors(target, knee).normalize());
+    lowerQ.setFromUnitVectors(down, delta.subVectors(endpoint, knee).normalize());
     leg.shin.quaternion.copy(leg.limb.quaternion).invert().multiply(lowerQ);
+    if (leg.pastern) {
+      pasternQ.setFromUnitVectors(down, delta.subVectors(target, hock).normalize());
+      leg.pastern.quaternion.copy(lowerQ).invert().multiply(pasternQ);
+      leg.pastern.scale.setScalar(1 / stretch);
+    }
     leg.foot.position.copy(target);
     leg.foot.rotation.set(-0.25 * (gripping ? upright : 0), side * 0.07, -side * 0.12 * (gripping ? upright : 0));
+    if (leg.toes) leg.toes.quaternion.copy(pasternQ).invert().multiply(leg.foot.quaternion);
   }
 
   function setPose({
     phase = 0,
     speed = 0,
+    gaitSpeed = 0,
     stand = 0,
     crouch = 0,
     pitch = 0,
@@ -212,9 +276,9 @@ export function createSafariModel(id, assets) {
       travelSide = strafe / magnitude;
     const step = Math.sin(phase),
       bob = (1 - Math.cos(2 * phase)) * 0.5 * motion;
-    const hipZ = lion ? lerp(0.23, 0.105, upright) : 0.23;
+    const hipZ = lion ? lerp(0.26, 0.126, upright) : 0.23;
     const torsoPitch = lion
-      ? (1.0 - 0.23 * crouched) * upright + 0.047 * step * motion * (1 - upright)
+      ? (1.07 - 0.225 * crouched) * upright + 0.050 * step * motion * (1 - upright)
       : 0.012 * step * motion;
     chest.rotation.set(
       torsoPitch + 0.045 * hit,
@@ -241,26 +305,34 @@ export function createSafariModel(id, assets) {
     if (!lion) modelEye.applyQuaternion(neck.quaternion).add(neck.position);
     modelEye.applyQuaternion(chest.quaternion);
     chest.position.y = eye - modelEye.y + bob * (lion ? 0.033 : lerp(0.019, 0.008, crouched));
+    if (lion) {
+      trunk.morphTargetInfluences[0] = upright;
+      flexLionHips(tail.position.copy(tailHome), upright);
+    }
     tail.rotation.set(
-      lion ? -0.22 * upright + 0.09 * step * motion : 0.09 * step * motion,
+      lion ? -torsoPitch - 0.62 * upright - 0.28 * motion - 0.15 * crouched : 0.09 * step * motion,
       Math.sin(phase * 0.72 + 0.6) * (0.1 + 0.24 * motion),
       0,
     );
 
+    const smoothGait = THREE.MathUtils.smoothstep(gaitSpeed, 2.8, 5.6);
     for (const leg of legs) {
       const { front, side } = leg;
       // The giraffe walks with lateral pairs, the lion bounds from its
       // hindquarters. Offset the feet within each pair for weight transfer.
+      const lateral = side > 0 ? Math.PI : 0;
+      const walkOffset = lateral + (front ? 0 : .92);
+      const gallopOffset = (front ? 0 : Math.PI + .12) + (side > 0 ? .86 : 0);
       const offset = lion
-        ? (front ? 0.22 : Math.PI - 0.2) + (side > 0 ? 0.75 : 0)
-        : (side > 0 ? Math.PI : 0) + (front ? 0.42 : 0);
+        ? lerp(walkOffset, gallopOffset, smoothGait)
+        : lateral + (front ? .42 : 0);
       const gaitPhase = lion ? phase + lerp(offset, side > 0 ? Math.PI : 0, upright) : phase + offset;
       const swing = Math.sin(gaitPhase),
         advance = Math.cos(gaitPhase);
-      const stanceZ = lion ? (front ? -0.286 : 0.296) : front ? -0.225 : 0.356;
+      const stanceZ = lion ? (front ? -0.404 : 0.452) : front ? -0.225 : 0.356;
       end.set(side * (lion ? (front ? 0.157 : 0.17) : front ? 0.141 : 0.154), 0.051, stanceZ);
-      if (lion && !front) end.z = lerp(stanceZ, 0.113, upright);
-      const travel = (lion ? lerp(0.248, 0.114, upright) : 0.192) * motion;
+      if (lion && !front) end.z = lerp(stanceZ, 0.175, upright);
+      const travel = (lion ? lerp(.295 + .11 * smoothGait, .145, upright) : .192) * motion;
       end.z += advance * travel * travelForward;
       // Track the contact opposite the direction of motion while planted.
       // Limit crossover as the inside foot steps sideways under the body.
@@ -312,6 +384,9 @@ export function createSafariModel(id, assets) {
     jawSocket,
     setPose,
     setForepaws,
+    setRenderDetail(near) {
+      if (lion) face.geometry = near ? geo.head : shared.distantHead;
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

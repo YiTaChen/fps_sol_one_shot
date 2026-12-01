@@ -35,7 +35,7 @@ function sampleHull(vertices) {
 
 function fallSupport(mesh) {
   const geo = mesh.geometry;
-  if (mesh.isSkinnedMesh) {
+  if (mesh.isSkinnedMesh || mesh.morphTargetInfluences?.some(weight => weight > 0)) {
     // Animation freezes at impact. Capture the posed surface once, before
     // rolling the body, so a planted hoof or bent knee can stop the fall.
     const count = geo.attributes.position.count;
@@ -130,6 +130,7 @@ export function createAnimalRigBase({ id, assets, definition, model, mount, hitR
       const tier = `${near}:${high}:${detailedWeapon}`;
       if (tier === detailTier) return;
       detailTier = tier;
+      model.setRenderDetail?.(near);
       for (const mesh of surfaces) {
         mesh.castShadow = near && mesh.userData.smallShadowCaster !== false;
       }
@@ -154,7 +155,10 @@ export function createAnimalRigBase({ id, assets, definition, model, mount, hitR
       raycaster.set(origin, direction);
       raycaster.far = distance;
       intersections.length = 0;
-      const hit = raycaster.intersectObjects(surfaces, false, intersections)[0];
+      raycaster.intersectObjects(surfaces, false, intersections);
+      // Air between the mane hairs is visible through the cutout material.
+      const hit = intersections.find(({ object, face }) =>
+        !Array.isArray(object.material) || !object.material[face.materialIndex].userData.cosmeticFur);
       intersections.length = 0;
       if (!hit) return null;
       hit.normal = hit.face.normal.clone().applyNormalMatrix(normalMatrix.getNormalMatrix(hit.object.matrixWorld));

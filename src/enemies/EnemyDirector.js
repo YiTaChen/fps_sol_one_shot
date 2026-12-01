@@ -795,11 +795,17 @@ export class EnemyDirector {
     const detailDistance = highQuality ? 21 : 12;
     const weaponDistance = highQuality ? 16 : 7;
     const camera = this.context.camera;
+    // A scoped lion can fill the same screen area as one close to the player.
+    const hipFireFov = 72;
+    const lionDistanceScale = camera?.fov < hipFireFov
+      ? Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(hipFireFov / 2))
+      : 1;
     const capture = this.state?.phase === 'capture';
     for (let i = 0; i < this.enemies.length; i += 1) {
       const enemy = this.enemies[i];
       if (enemy.despawned) continue;
-      const cameraDistance = camera ? enemy.rig.root.position.distanceToSquared(camera.position) : 0;
+      let cameraDistance = camera ? enemy.rig.root.position.distanceToSquared(camera.position) : 0;
+      if (enemy.characterId === 'lion') cameraDistance *= lionDistanceScale ** 2;
       const near = capture || cameraDistance < detailDistance ** 2;
       enemy.rig.setRenderDetail?.(near, highQuality || capture, capture || cameraDistance < weaponDistance ** 2);
       this._poseRig(enemy, dt);

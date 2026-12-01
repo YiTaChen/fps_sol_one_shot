@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CHARACTER_IDS, characterDefinition } from '../../src/characters/Characters.js';
 import { createSafariModel, preloadSafariCoat } from '../../src/characters/SafariModels.js';
+import { preloadLionCoat } from '../../src/characters/LionCoat.js';
 import { createDuckModel } from '../../src/characters/DuckModel.js';
 import { createEnemySharedAssets, createEnemySoldier } from '../../src/enemies/EnemySoldier.js';
 import { createArmoryEnvironment } from '../../src/ui/ArmoryPreview.js';
@@ -75,7 +76,7 @@ camera.zoom = operatorHeight / tallestHeight;
 camera.updateProjectionMatrix();
 const centerY = 0.91 / camera.zoom;
 
-await preloadSafariCoat();
+await Promise.all([preloadSafariCoat(), preloadLionCoat()]);
 
 window.renderCharacterPortrait = function (id) {
   const character = characterDefinition(id);

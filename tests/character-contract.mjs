@@ -3,6 +3,30 @@ import * as THREE from 'three';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld.js';
 import { ShoulderCamera } from '../src/player/ShoulderCamera.js';
 import { CHARACTER_IDS, characterDefinition, normalizeCharacter } from '../src/characters/Characters.js';
+import { createSafariModel } from '../src/characters/SafariModels.js';
+
+function checkLionDistanceDetail() {
+  const model = createSafariModel('lion');
+  try {
+    const head = model.head.getObjectByName('face-and-mane');
+    const from = head.localToWorld(new THREE.Vector3(0, .02, -2));
+    const aim = head.localToWorld(new THREE.Vector3(0, .02, 0)).sub(from).normalize();
+    const ray = new THREE.Raycaster(from, aim);
+    const fine = head.geometry;
+    const closeHit = ray.intersectObject(head, false)[0];
+    model.setRenderDetail(false);
+    const distant = head.geometry;
+    assert(distant.index.count < fine.index.count / 2, 'distant lion retained close-up geometry');
+    const farHit = ray.intersectObject(head, false)[0];
+    assert(closeHit && farHit && closeHit.point.distanceTo(farHit.point) < 1e-6,
+      'changing drawing detail shifted the lion hit surface');
+    assert.equal(head.geometry, distant, 'picking changed drawing detail');
+    model.setRenderDetail(true);
+    assert.equal(head.geometry, fine);
+  } finally {
+    model.dispose();
+  }
+}
 
 function checkShoulderClearance() {
   const physics = new PhysicsWorld();
@@ -108,6 +132,7 @@ async function checkLionFireTransition(page) {
 
 export async function runCharacterContract(page) {
   checkShoulderClearance();
+  checkLionDistanceDetail();
   assert.equal(normalizeCharacter('retired-operator'), 'human');
   const start = page.locator('[data-screen="start"]');
   const cards = start.locator('.cl-character-card');
