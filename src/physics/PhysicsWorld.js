@@ -359,7 +359,7 @@ export class PhysicsWorld {
       collider.kind !== "ramp" && overlapsStrict(capsuleBox, collider.box));
   }
 
-  raycast(origin, direction, maxDistance = 100, mask = 0xffffffff) {
+  raycast(origin, direction, maxDistance = 100, mask = 0xffffffff, ignoreDynamicId) {
     let closest = null;
     for (const collider of this.staticColliders) {
       if ((collider.mask & mask) === 0) continue;
@@ -386,16 +386,24 @@ export class PhysicsWorld {
       };
     }
     for (const [id, target] of this.dynamicTargets) {
-      if (target.active === false) continue;
+      if (id === ignoreDynamicId || target.active === false) continue;
       const box = typeof target.getBounds === "function"
         ? target.getBounds(_expanded)
         : target.box;
       if (!box) continue;
-      const hit = rayBox(origin, direction, box, maxDistance);
-      if (!hit || (closest && hit.distance >= closest.distance)) continue;
+      const limit = closest?.distance ?? maxDistance;
+      const surfaceTest = target.raycastSurface;
+      // A short projectile step may start and end inside this broad-phase box.
+      // Its exit distance says nothing about surfaces within that step.
+      const startsInside = surfaceTest && box.containsPoint(origin);
+      const boxHit = startsInside ? null : rayBox(origin, direction, box, limit);
+      if (!startsInside && !boxHit) continue;
+      const hit = surfaceTest ? surfaceTest(origin, direction, limit) : boxHit;
+      if (!hit || hit.distance >= (closest?.distance ?? Infinity)) continue;
       _rayPoint.copy(direction).multiplyScalar(hit.distance).add(origin);
       _rayNormal.set(0, 0, 0);
-      _rayNormal[hit.axis] = hit.sign;
+      if (surfaceTest) _rayNormal.copy(hit.normal);
+      else _rayNormal[hit.axis] = hit.sign;
       closest = {
         distance: hit.distance,
         point: _rayPoint.clone(),
@@ -404,19 +412,17 @@ export class PhysicsWorld {
         id,
         object: target.object || null,
         material: target.material || "flesh",
-        hitZone: typeof target.hitZoneAt === "function"
-          ? target.hitZoneAt(_rayPoint)
-          : "body",
+        hitZone: hit.hitZone ?? target.hitZoneAt?.(_rayPoint) ?? "body",
       };
     }
     return closest;
   }
 
-  lineOfSight(a, b) {
+  lineOfSight(a, b, ignoreDynamicId) {
     const distance = _pointA.copy(b).sub(a).length();
     if (distance < 0.001) return true;
     const direction = _pointA.normalize();
-    const hit = this.raycast(a, direction, Math.max(0, distance - 0.08));
+    const hit = this.raycast(a, direction, Math.max(0, distance - 0.08), 0xffffffff, ignoreDynamicId);
     return !hit;
   }
 

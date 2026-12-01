@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 function dimension(value) {
   return Math.max(0.01, Number(value) || 0.01);
@@ -31,7 +32,11 @@ export class GeometryKit {
     const safeSegments = Math.max(1, Math.min(3, segments | 0));
     const key = geometryKey('bevel-box', [w, h, d, safeRadius, safeSegments]);
     if (!this.cache.has(key)) {
-      const geometry = new RoundedBoxGeometry(w, h, d, safeSegments, safeRadius);
+      const rounded = new RoundedBoxGeometry(w, h, d, safeSegments, safeRadius);
+      // The unit mesh is instanced thousands of times on the streets. Share
+      // identical vertices within each UV island, retaining bevel normals.
+      const geometry = w === 1 && h === 1 && d === 1 ? mergeVertices(rounded) : rounded;
+      if (geometry !== rounded) rounded.dispose();
       geometry.name = key;
       geometry.computeBoundingBox();
       geometry.computeBoundingSphere();

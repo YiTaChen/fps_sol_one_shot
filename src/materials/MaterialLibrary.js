@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { createDistrictTextureSet, DISTRICT_SURFACE_FAMILIES } from './DistrictSurfaceTextures.js';
+import { applySurfaceWeathering, createSurfaceWeathering } from './SurfaceWeathering.js';
 import {
   createProceduralTextureSet,
   seedFromRng,
@@ -49,11 +51,12 @@ export const MATERIAL_FAMILIES = Object.freeze({
     id: 'plasterOchre',
     label: 'Weathered ochre plaster',
     style: 'plaster',
-    dark: [0.35, 0.18, 0.075],
-    light: [0.86, 0.61, 0.31],
+    dark: [0.28, 0.20, 0.14],
+    light: [0.78, 0.56, 0.35],
     roughness: [0.66, 0.95],
     metalness: 0,
-    normalStrength: 3,
+    normalStrength: 2.1,
+    normalScale: 0.54,
     repeat: 8,
     metersPerTile: 1.4,
     surface: 'plaster',
@@ -62,11 +65,12 @@ export const MATERIAL_FAMILIES = Object.freeze({
     id: 'plasterBlue',
     label: 'Faded mineral-blue plaster',
     style: 'plaster',
-    dark: [0.08, 0.19, 0.2],
-    light: [0.29, 0.57, 0.58],
+    dark: [0.105, 0.165, 0.17],
+    light: [0.34, 0.51, 0.55],
     roughness: [0.68, 0.96],
     metalness: 0,
-    normalStrength: 2.7,
+    normalStrength: 2.0,
+    normalScale: 0.52,
     repeat: 8,
     metersPerTile: 1.35,
     surface: 'plaster',
@@ -75,26 +79,27 @@ export const MATERIAL_FAMILIES = Object.freeze({
     id: 'asphalt',
     label: 'Patched road asphalt',
     style: 'asphalt',
-    dark: [0.018, 0.023, 0.024],
-    light: [0.16, 0.17, 0.16],
-    roughness: [0.72, 0.98],
+    dark: [0.095, 0.105, 0.11],
+    light: [0.24, 0.255, 0.265],
+    roughness: [0.56, 0.94],
     metalness: 0,
-    normalStrength: 4.1,
+    normalStrength: 1.7,
+    normalScale: 0.42,
     repeat: 18,
-    metersPerTile: 1.1,
+    metersPerTile: 2.3,
     surface: 'asphalt',
   },
   dirt: {
     id: 'dirt',
     label: 'Compacted reddish dirt',
     style: 'earth',
-    dark: [0.12, 0.055, 0.025],
-    light: [0.47, 0.27, 0.12],
+    dark: [0.13, 0.105, 0.09],
+    light: [0.44, 0.35, 0.28],
     roughness: [0.78, 0.99],
     metalness: 0,
     normalStrength: 3.6,
     repeat: 10,
-    metersPerTile: 0.9,
+    metersPerTile: 3.0,
     surface: 'dirt',
   },
   sand: {
@@ -167,16 +172,15 @@ export const MATERIAL_FAMILIES = Object.freeze({
     label: 'Dusty architectural glass',
     style: 'glass',
     dark: [0.025, 0.055, 0.065],
-    light: [0.15, 0.31, 0.34],
+    light: [0.19, 0.28, 0.32],
     roughness: [0.08, 0.27],
-    metalness: 0,
+    metalness: 0.27,
     normalStrength: 0.65,
     repeat: 1,
     metersPerTile: 2.2,
     surface: 'glass',
     transparent: true,
-    opacity: 0.52,
-    transmission: 0.12,
+    opacity: 0.57,
     depthWrite: false,
     side: THREE.DoubleSide,
   },
@@ -426,8 +430,10 @@ function resolveStream(service, name) {
   return service;
 }
 
+const WORLD_PROJECTED_STYLES = new Set(['concrete', 'aggregate', 'brick', 'plaster', 'asphalt', 'earth', 'sand']);
+
 /**
- * Shared procedural PBR material registry. One instance is intended per Game.
+ * Shared PBR material registry. One instance is intended per Game.
  */
 export class MaterialLibrary {
   constructor(options = {}) {
@@ -436,6 +442,7 @@ export class MaterialLibrary {
       renderer = null,
       textureSize = 256,
       quality = 'medium',
+      authoredSurfaces = null,
     } = options;
     this.rng = resolveStream(rng, 'materials');
     this.renderer = renderer;
@@ -452,7 +459,8 @@ export class MaterialLibrary {
     this.materials = new Map();
     this.textureSets = new Map();
     this.disposed = false;
-    this._createFamilies();
+    this.surfaceWeathering = createSurfaceWeathering(authoredSurfaces);
+    this._createFamilies(authoredSurfaces);
   }
 
   static fromContext(context, options = {}) {
@@ -464,32 +472,42 @@ export class MaterialLibrary {
     });
   }
 
-  _createFamilies() {
+  _createFamilies(authoredSurfaces) {
     const anisotropy = Math.min(
       8,
       this.renderer?.capabilities?.getMaxAnisotropy?.() ?? 4,
     );
 
+    const sharedDistrictTextures = new Map();
     for (const recipe of Object.values(MATERIAL_FAMILIES)) {
       const familySeed =
         seedFromRng(this.rng, recipe.id) ^ seedFromString(`cinderline:${recipe.id}`);
-      const textures = createProceduralTextureSet(recipe, familySeed >>> 0, this.textureSize);
+      const source = DISTRICT_SURFACE_FAMILIES[recipe.id];
+      const images = authoredSurfaces?.get(source?.image);
+      let textures;
+      if (images) {
+        textures = sharedDistrictTextures.get(source.image);
+        if (!textures) {
+          textures = createDistrictTextureSet(source.image, images);
+          sharedDistrictTextures.set(source.image, textures);
+        }
+      } else {
+        textures = createProceduralTextureSet(recipe, familySeed >>> 0, this.textureSize);
+      }
       textures.colorMap.anisotropy = anisotropy;
       textures.normalMap.anisotropy = anisotropy;
       textures.roughnessMap.anisotropy = anisotropy;
 
-      const MaterialType = recipe.transmission
-        ? THREE.MeshPhysicalMaterial
-        : THREE.MeshStandardMaterial;
       const materialOptions = {
         name: `pbr:${recipe.id}`,
-        color: 0xffffff,
+        color: images ? source.tint : 0xffffff,
         map: textures.colorMap,
         normalMap: textures.normalMap,
         roughnessMap: textures.roughnessMap,
         roughness: 1,
         metalness: recipe.metalness,
         transparent: recipe.transparent ?? false,
+        forceSinglePass: recipe.transparent ?? false,
         opacity: recipe.opacity ?? 1,
         depthWrite: recipe.depthWrite ?? true,
         side: recipe.side ?? THREE.FrontSide,
@@ -499,21 +517,52 @@ export class MaterialLibrary {
         emissiveMap: recipe.emissive ? textures.colorMap : null,
         emissiveIntensity: recipe.emissiveIntensity ?? 0,
       };
-      if (recipe.transmission) {
-        materialOptions.transmission = recipe.transmission;
-        materialOptions.thickness = 0.025;
-        materialOptions.ior = 1.48;
+      const material = new THREE.MeshStandardMaterial(materialOptions);
+      const metersPerTile = source?.tile ?? recipe.metersPerTile;
+      material.normalScale.setScalar(images ? source.normal : recipe.normalScale ?? 0.72);
+      if (source || WORLD_PROJECTED_STYLES.has(recipe.style)) {
+        applySurfaceWeathering(material, {
+          metersPerTile,
+          road: recipe.style === 'asphalt',
+          controls: this.surfaceWeathering,
+        });
       }
-      const material = new MaterialType(materialOptions);
-      material.normalScale.set(0.72, 0.72);
       material.userData.family = recipe.id;
       material.userData.surface = recipe.surface;
-      material.userData.metersPerTile = recipe.metersPerTile;
-      material.userData.procedural = true;
+      material.userData.metersPerTile = metersPerTile;
+      material.userData.procedural = !images;
       material.userData.metadata = this.surfaceFor(recipe.surface);
 
       this.materials.set(recipe.id, material);
       this.textureSets.set(recipe.id, textures);
+    }
+  }
+
+  installDistrictImages(id, images) {
+    if (this.disposed) return;
+    if (id === 'roadWear' || id === 'mineralWear') {
+      this.surfaceWeathering.install(id, images[0]);
+      return;
+    }
+    let authored;
+    for (const [family, source] of Object.entries(DISTRICT_SURFACE_FAMILIES)) {
+      if (source.image !== id) continue;
+      const material = this.get(family);
+      if (!material.userData.procedural) continue;
+      authored ??= createDistrictTextureSet(id, images);
+      const previous = this.textureSets.get(family);
+      for (const key of ['colorMap', 'normalMap', 'roughnessMap']) {
+        authored[key].anisotropy = previous[key].anisotropy;
+        previous[key].dispose();
+      }
+      this.textureSets.set(family, authored);
+      material.map = authored.colorMap;
+      material.normalMap = authored.normalMap;
+      material.roughnessMap = authored.roughnessMap;
+      material.color.setHex(source.tint);
+      material.normalScale.setScalar(source.normal);
+      material.userData.procedural = false;
+      material.needsUpdate = true;
     }
   }
 
@@ -547,11 +596,12 @@ export class MaterialLibrary {
     for (const material of this.materials.values()) {
       material.dispose();
     }
-    for (const textures of this.textureSets.values()) {
+    for (const textures of new Set(this.textureSets.values())) {
       textures.colorMap.dispose();
       textures.normalMap.dispose();
       textures.roughnessMap.dispose();
     }
+    this.surfaceWeathering.dispose();
     this.materials.clear();
     this.textureSets.clear();
   }

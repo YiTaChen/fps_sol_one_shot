@@ -1,0 +1,317 @@
+import * as THREE from 'three';
+import { sculptSpecies } from './SafariSpecies.js';
+
+const standalone = new Map();
+const down = new THREE.Vector3(0, -1, 0);
+const lerp = THREE.MathUtils.lerp;
+const coatURL = new URL('./art/giraffe-coat.webp', import.meta.url).href;
+let decodedCoat, loadingCoat;
+
+export function preloadSafariCoat() {
+  if (typeof Image === 'undefined') return Promise.resolve(null);
+  if (!loadingCoat) {
+    const image = new Image();
+    image.decoding = 'async';
+    image.src = coatURL;
+    loadingCoat = image
+      .decode()
+      .then(() => (decodedCoat = image))
+      .catch(() => {
+        loadingCoat = null;
+        return null;
+      });
+  }
+  return loadingCoat;
+}
+
+// Start the small coat texture alongside the main-menu assets.
+preloadSafariCoat();
+
+function resourceFor(cache, id, owners) {
+  let shared = cache.get(id);
+  if (shared) return shared;
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74 });
+  shared = { geometry: sculptSpecies(id), material, instances: owners, released: false };
+  cache.set(id, shared);
+  if (id === 'giraffe') {
+    const install = (image) => {
+      if (!image || shared.released) return;
+      const texture = new THREE.Texture(image);
+      texture.name = 'giraffe-coat';
+      texture.flipY = false;
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.needsUpdate = true;
+      material.map = texture;
+      material.needsUpdate = true;
+    };
+    if (decodedCoat) install(decodedCoat);
+    else preloadSafariCoat().then(install);
+  }
+  return shared;
+}
+
+function release(shared) {
+  if (--shared.instances) return;
+  shared.released = true;
+  const { torso, neck, tail, head, front, hind } = shared.geometry;
+  for (const geo of [torso, neck, tail, head, front.skin, front.foot, hind.skin, hind.foot]) geo?.dispose();
+  shared.material.map?.dispose();
+  shared.material.dispose();
+}
+
+export function createSafariSharedAssets() {
+  const cache = new Map();
+  let closed = false;
+  return {
+    get(id) {
+      if (closed) throw new Error('Safari assets have been released');
+      return resourceFor(cache, id, 1);
+    },
+    dispose() {
+      if (closed) return;
+      closed = true;
+      for (const shared of cache.values()) release(shared);
+      cache.clear();
+    },
+  };
+}
+
+function joint(parent, name, x = 0, y = 0, z = 0) {
+  const group = new THREE.Group();
+  group.name = name;
+  group.position.set(x, y, z);
+  parent.add(group);
+  return group;
+}
+
+// Physics can update transforms and pick a limb between render frames.
+class LimbSkin extends THREE.SkinnedMesh {
+  updateWorldMatrix(parents, children) {
+    super.updateWorldMatrix(parents, children);
+    this.bindMatrixInverse.copy(this.matrixWorld).invert();
+  }
+}
+
+export function createSafariModel(id, assets) {
+  if (id !== 'giraffe' && id !== 'lion') throw new RangeError('Unknown quadruped: ' + id);
+  const lion = id === 'lion',
+    shared = assets ? assets.get(id) : resourceFor(standalone, id, 0),
+    geo = shared.geometry;
+  shared.instances++;
+  const root = new THREE.Group();
+  root.name = id;
+  const chest = joint(root, id + '-pelvis');
+  function part(parent, name, geometry, hitZone) {
+    const mesh = new THREE.Mesh(geometry, shared.material);
+    mesh.name = name;
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.userData.hitZone = hitZone;
+    parent.add(mesh);
+    return mesh;
+  }
+  part(chest, id + '-coat', geo.torso, 'torso');
+  const neck = lion ? chest : joint(chest, 'giraffe-neck-base', 0, 0.085, -0.463);
+  if (!lion) part(neck, 'spotted-neck-and-kerchief', geo.neck, 'torso');
+  const head = lion ? joint(chest, 'lion-head', 0, 0.31, -0.65) : joint(neck, 'giraffe-head', 0, 0.915, -0.18);
+  part(head, lion ? 'face-and-mane' : 'face-ears-and-ossicones', geo.head, 'head');
+  const eyeAnchor = joint(head, 'eye-line', 0, lion ? 0.06 : 0.08, lion ? -0.172 : -0.135);
+  const jawSocket = joint(head, 'jaw-socket', lion ? 0.087 : 0.122, lion ? -0.055 : -0.087, lion ? -0.223 : -0.242);
+  const tail = joint(chest, 'tail-root', 0, lion ? 0.055 : 0.056, lion ? 0.212 : 0.264);
+  part(tail, 'tail-and-tuft', geo.tail, 'torso');
+
+  const legs = [];
+  for (const front of [true, false])
+    for (const side of [-1, 1]) {
+      const type = front ? geo.front : geo.hind;
+      const name = (front ? 'fore' : 'hind') + (side < 0 ? '-left' : '-right');
+      const zone = front && lion ? 'arm' : 'leg';
+      const anchor = lion
+        ? new THREE.Vector3(side * (front ? 0.154 : 0.151), front ? 0.09 : 0.042, front ? -0.505 : 0.094)
+        : new THREE.Vector3(side * (front ? 0.141 : 0.139), front ? -0.091 : -0.092, front ? -0.432 : 0.127);
+      const limb = new LimbSkin(type.skin, shared.material);
+      limb.name = name + '-leg';
+      limb.userData.hitZone = zone;
+      limb.castShadow = limb.receiveShadow = true;
+      root.add(limb);
+      const thigh = new THREE.Bone(),
+        shin = new THREE.Bone();
+      shin.position.y = -type.upperLength;
+      limb.add(thigh);
+      thigh.add(shin);
+      limb.updateWorldMatrix(true, true);
+      const skeleton = new THREE.Skeleton([thigh, shin]);
+      limb.bind(skeleton, new THREE.Matrix4());
+      limb.boundingSphere = new THREE.Sphere(new THREE.Vector3(), type.upperLength + type.lowerLength + 0.13);
+      legs.push({
+        front,
+        side,
+        anchor,
+        type,
+        limb,
+        shin,
+        skeleton,
+        foot: part(root, name + (lion ? '-paw' : '-hoof'), type.foot, zone),
+        end: new THREE.Vector3(),
+      });
+    }
+
+  const shoulder = new THREE.Vector3(),
+    end = new THREE.Vector3(),
+    knee = new THREE.Vector3(),
+    direction = new THREE.Vector3();
+  const bend = new THREE.Vector3(),
+    delta = new THREE.Vector3(),
+    aimPoint = new THREE.Vector3();
+  const modelEye = new THREE.Vector3(),
+    lowerQ = new THREE.Quaternion();
+  let upright = 0,
+    crouched = 0;
+  function solve(leg, target, gripping = false) {
+    const { type, anchor, side, front } = leg;
+    shoulder.copy(anchor).applyQuaternion(chest.quaternion).add(chest.position);
+    direction.subVectors(target, shoulder);
+    const distance = Math.max(0.001, direction.length());
+    direction.multiplyScalar(1 / distance);
+    const stretch = Math.max(1, distance / (type.upperLength + type.lowerLength - 0.001));
+    const a = type.upperLength * stretch,
+      b = type.lowerLength * stretch;
+    const along = THREE.MathUtils.clamp((a * a - b * b + distance * distance) / (2 * distance), -a, a);
+    const perpendicular = Math.sqrt(Math.max(0, a * a - along * along));
+    bend.set(side * (front && lion ? 0.31 : 0.06), 0, front ? 1 : -1);
+    if (gripping) bend.y = -0.52;
+    bend.addScaledVector(direction, -bend.dot(direction)).normalize();
+    knee.copy(shoulder).addScaledVector(direction, along).addScaledVector(bend, perpendicular);
+    leg.limb.position.copy(shoulder);
+    leg.limb.scale.setScalar(stretch);
+    leg.limb.quaternion.setFromUnitVectors(down, delta.subVectors(knee, shoulder).normalize());
+    lowerQ.setFromUnitVectors(down, delta.subVectors(target, knee).normalize());
+    leg.shin.quaternion.copy(leg.limb.quaternion).invert().multiply(lowerQ);
+    leg.foot.position.copy(target);
+    leg.foot.rotation.set(-0.25 * (gripping ? upright : 0), side * 0.07, -side * 0.12 * (gripping ? upright : 0));
+  }
+
+  function setPose({
+    phase = 0,
+    speed = 0,
+    stand = 0,
+    crouch = 0,
+    pitch = 0,
+    recoil = 0,
+    forward = 1,
+    strafe = 0,
+    airborne = false,
+    hit = 0,
+  } = {}) {
+    upright = lion ? THREE.MathUtils.clamp(stand, 0, 1) : 0;
+    crouched = THREE.MathUtils.clamp(crouch, 0, 1);
+    const motion = THREE.MathUtils.clamp(speed, 0, 1);
+    const magnitude = Math.max(1, Math.hypot(forward, strafe));
+    const travelForward = forward / magnitude,
+      travelSide = strafe / magnitude;
+    const step = Math.sin(phase),
+      bob = (1 - Math.cos(2 * phase)) * 0.5 * motion;
+    const hipZ = lion ? lerp(0.23, 0.105, upright) : 0.23;
+    const torsoPitch = lion
+      ? (1.0 - 0.23 * crouched) * upright + 0.047 * step * motion * (1 - upright)
+      : 0.012 * step * motion;
+    chest.rotation.set(
+      torsoPitch + 0.045 * hit,
+      0,
+      step * motion * (lion ? 0.019 : 0.014) - 0.031 * travelSide * motion + 0.025 * hit,
+    );
+    chest.position.set(0, 0, hipZ);
+    const look = THREE.MathUtils.clamp(pitch, -0.75, 0.7) * (lion ? 0.32 : 0.39);
+    if (!lion) neck.rotation.x = -0.77 * crouched + look * 0.22 + 0.022 * step * motion;
+    const parentPitch = lion ? torsoPitch : torsoPitch + neck.rotation.x;
+    const headTilt = lion ? -0.1 * upright + (0.09 + 0.14 * upright) * crouched : 0.28 * crouched;
+    head.rotation.set(
+      -parentPitch + headTilt + look - 0.037 * recoil + 0.012 * step * motion,
+      0.015 * step * motion,
+      (lion ? 0.012 : 0.016) * step * motion,
+    );
+    // Match the authored camera eye line while knees compress and neck pivots.
+    const eye = lion
+      ? lerp(lerp(0.9, 0.74, crouched), lerp(1.47, 1.03, crouched), upright)
+      : lerp(2.08, 1.44, crouched);
+    modelEye.copy(eyeAnchor.position).applyQuaternion(head.quaternion).add(head.position);
+    if (!lion) modelEye.applyQuaternion(neck.quaternion).add(neck.position);
+    modelEye.applyQuaternion(chest.quaternion);
+    chest.position.y = eye - modelEye.y + bob * (lion ? 0.033 : 0.019);
+    tail.rotation.set(
+      lion ? -0.22 * upright + 0.09 * step * motion : 0.09 * step * motion,
+      Math.sin(phase * 0.72 + 0.6) * (0.1 + 0.24 * motion),
+      0,
+    );
+
+    for (const leg of legs) {
+      const { front, side } = leg;
+      // The giraffe walks with lateral pairs, the lion bounds from its
+      // hindquarters. Offset the feet within each pair for weight transfer.
+      const offset = lion
+        ? (front ? 0.22 : Math.PI - 0.2) + (side > 0 ? 0.75 : 0)
+        : (side > 0 ? Math.PI : 0) + (front ? 0.42 : 0);
+      const gaitPhase = lion ? phase + lerp(offset, side > 0 ? Math.PI : 0, upright) : phase + offset;
+      const swing = Math.sin(gaitPhase),
+        advance = Math.cos(gaitPhase);
+      const stanceZ = lion ? (front ? -0.286 : 0.296) : front ? -0.225 : 0.356;
+      end.set(side * (lion ? (front ? 0.157 : 0.17) : front ? 0.141 : 0.154), 0.051, stanceZ);
+      if (lion && !front) end.z = lerp(stanceZ, 0.113, upright);
+      const travel = (lion ? lerp(0.248, 0.114, upright) : 0.192) * motion;
+      end.z += advance * travel * travelForward;
+      // Track the contact opposite the direction of motion while planted.
+      // Limit crossover as the inside foot steps sideways under the body.
+      const across = -advance * travel * travelSide;
+      end.x += side * Math.max(-0.09, side * across);
+      if (airborne) {
+        end.y += front ? 0.074 : 0.095;
+        end.z += front ? 0.043 : -0.026;
+      }
+      end.y += Math.max(0, swing) * motion * (lion ? lerp(0.133, 0.069, upright) : 0.071);
+      if (lion && front) {
+        aimPoint.set(side * 0.142, lerp(0.94, 0.67, crouched), -0.16);
+        end.lerp(aimPoint, upright);
+      }
+      leg.end.copy(end);
+      solve(leg, end, lion && front && upright > 0.4);
+    }
+  }
+
+  function setForepaws(rightTarget, leftTarget) {
+    if (!lion || upright <= 0) return;
+    for (const leg of legs) {
+      if (!leg.front) continue;
+      const target = leg.side > 0 ? rightTarget : leftTarget;
+      if (!target) continue;
+      // The visible pad sits against the grip, with the wrist just behind it.
+      end.copy(target);
+      end.z += 0.061;
+      end.y += 0.01;
+      const reach =
+        leg.side > 0
+          ? THREE.MathUtils.smoothstep(upright, 0.02, 0.4)
+          : THREE.MathUtils.smoothstep(upright, 0.28, 0.78);
+      aimPoint.copy(leg.end).lerp(end, reach);
+      solve(leg, aimPoint, true);
+    }
+  }
+
+  setPose();
+  let disposed = false;
+  return {
+    root,
+    chest,
+    head,
+    eyeAnchor,
+    jawSocket,
+    setPose,
+    setForepaws,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      root.removeFromParent();
+      legs.forEach((leg) => leg.skeleton.dispose());
+      release(shared);
+      if (!assets && shared.released) standalone.delete(id);
+    },
+  };
+}

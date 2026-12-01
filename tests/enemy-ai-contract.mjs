@@ -10,6 +10,7 @@ import {
   EnemyState,
 } from "../src/enemies/EnemyDirector.js";
 import { PhysicsWorld } from "../src/physics/PhysicsWorld.js";
+import { CHARACTER_IDS, characterDefinition, characterBody } from "../src/characters/Characters.js";
 
 const STEP = 1 / 60;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -66,12 +67,12 @@ function createHarness(seed = 0x51a17e) {
   return { director, events, physics, player, scene, state };
 }
 
-function placePlayer(player, angleDegrees, distance = 14) {
+function placePlayer(player, angleDegrees, distance = 14, from = new THREE.Vector3()) {
   const angle = THREE.MathUtils.degToRad(angleDegrees);
   player.position.set(
-    Math.sin(angle) * distance,
+    from.x + Math.sin(angle) * distance,
     0.02,
-    -Math.cos(angle) * distance,
+    from.z - Math.cos(angle) * distance,
   );
   player.eyePosition.copy(player.position).addScaledVector(UP, 1.66);
 }
@@ -114,6 +115,144 @@ function stepDirector(director, frames, present = false) {
   }
 }
 
+function checkCharacterCast(director, physics) {
+  const seed = 957;
+  const cast = (appearanceSeed) => {
+    director.reset(seed, { totalCount: CHARACTER_IDS.length * 2, activeLimit: CHARACTER_IDS.length, appearanceSeed });
+    return director.enemies.map((enemy) => ({
+      skin: enemy.characterId,
+      spawn: enemy.spawnPosition.toArray(),
+      speed: enemy.moveSpeed,
+      weapon: enemy.weapon.id,
+    }));
+  };
+  const first = cast(11);
+  assert.deepEqual(new Set(first.map((e) => e.skin)), new Set(CHARACTER_IDS));
+  assert.deepEqual(cast(11), first, "same replay seed should reproduce the cast");
+  const next = cast(132);
+  assert.notDeepEqual(next.map((e) => e.skin), first.map((e) => e.skin));
+  const gameplay = (roster) => roster.map(({ spawn, speed, weapon }) => [spawn, speed, weapon]);
+  assert.deepEqual(gameplay(first), gameplay(next), "cosmetics changed game RNG");
+
+  const direction = new THREE.Vector3(0, 0, 1);
+  const origin = new THREE.Vector3();
+  for (const [index, enemy] of director.enemies.entries()) {
+    enemy.rig.root.position.set(index * 5, 0, 0);
+    enemy.rig.root.rotation.set(0, 0, 0);
+    enemy.rig.setGround(0);
+    const definition = characterDefinition(enemy.characterId);
+    if (definition.rig !== "duck") continue;
+    const { body, modelScale } = definition;
+    // Probe anatomical landmarks in the mesh's authoring units from the front.
+    const ray = (x, y, z = -4, limit = 6) => physics.raycast(
+      origin.set(index * 5 + x * modelScale, y * modelScale, z * modelScale), direction, limit * modelScale,
+    );
+    assert.equal(enemy.collider.height, body.standingHeight);
+    const face = enemy.rig.bodyRoot.getObjectByName("duck-crown");
+    const checkPose = (height, eye) => {
+      enemy.rig.root.updateMatrixWorld(true);
+      const crown = new THREE.Box3().setFromObject(face, true).max.y;
+      assert.ok(Math.abs(enemy.rig.eyeWorld(new THREE.Vector3()).y - eye) < 0.006, "rig eye differs from camera");
+      assert.ok(Math.abs(crown - height) < 0.012, "rig crown differs from capsule");
+    };
+    checkPose(body.standingHeight, body.standingEye);
+    const forehead = ray(0, 1.54);
+    // The short and long bills have different lip heights. Probe the visible
+    // tip itself so a head-zone hit on the throat cannot pass as a bill hit.
+    const billMesh = enemy.rig.bodyRoot.getObjectByName("bill-and-lids");
+    const positions = billMesh.geometry.attributes.position;
+    let tipIndex = 0;
+    for (let i = 1; i < positions.count; i++) {
+      if (positions.getZ(i) < positions.getZ(tipIndex)) tipIndex = i;
+    }
+    const tip = billMesh.localToWorld(new THREE.Vector3().fromBufferAttribute(positions, tipIndex));
+    assert.equal(forehead?.hitZone, "head", "duck head");
+    // Cover the closed end and the curved upper surface beside it.
+    for (const height of [tip.y, tip.y + 0.002]) {
+      const bill = ray(0, height / modelScale);
+      assert.equal(bill?.hitZone, "head", "projecting bill");
+      assert.ok(bill.point.z < forehead.point.z && Math.abs(bill.point.z - tip.z) < 0.005,
+        "bill collision does not match its projecting tip");
+    }
+    assert.equal(ray(0, 0.62)?.hitZone, "torso", "duck breast");
+    assert.equal(ray(-0.224, 0.05)?.hitZone, "leg", "webbed foot");
+    assert.equal(ray(0, 0.04), null, "empty floor between feet");
+    assert.equal(ray(0.57, 1.68), null, "empty corner beside the crown");
+    assert.equal(ray(0, (body.standingHeight + 0.04) / modelScale), null, "ray over the shorter duck");
+    assert.equal(ray(0, 1.54, -1.20, 1.02)?.hitZone, "head", "short ray inside broad phase");
+    for (let i = 0; i < 60; i++) enemy.rig.animate(STEP, 0, 0, false, 0, false, { crouch: 1 });
+    checkPose(body.crouchingHeight, body.crouchingEye);
+    for (let i = 0; i < 60; i++) enemy.rig.animate(STEP);
+    for (const weapon of ["precision", "sidearm", "melee", "pulse", "vesper"]) {
+      assert.ok(enemy.rig.setWeapon(weapon));
+      assert.equal(enemy.rig.rifle.children.length, 1);
+      assert.equal(enemy.rig.rifle.children[0].userData.weaponId, weapon);
+      enemy.rig.animate(STEP, 0.6, 0.7, true, 0, false, { airborne: true });
+      const held = enemy.rig.heldPosition(new THREE.Vector3());
+      assert.ok(held.toArray().every(Number.isFinite));
+      const muzzle = enemy.rig.muzzleWorld(new THREE.Vector3());
+      if (weapon === "precision") {
+        const barrel = muzzle.distanceTo(held) / modelScale;
+        assert.ok(barrel > 0.56 && barrel < 0.76, "duck's held equipment uses its scale");
+      }
+    }
+  }
+  const lion = director.enemies.find((enemy) => enemy.characterId === "lion");
+  const start = lion.rig.root.position.clone();
+  const destination = start.clone().add(new THREE.Vector3(0, 0, -8));
+  director._moveToward(lion, destination, lion.moveSpeed, STEP);
+  const runDistance = lion.rig.root.position.distanceTo(start);
+  lion.rig.root.position.copy(start);
+  lion.state = EnemyState.AIM;
+  lion.canSeePlayer = true;
+  lion.aimPoint.copy(destination).y += 1;
+  const initialAmmo = lion.magazine;
+  for (let i = 0; i < 27; i++) director.updateLionStance(lion, STEP, true);
+  assert(lion.lionStance.ready > 0 && lion.lionStance.ready < 1);
+  director._fire(lion);
+  assert.equal(lion.magazine, initialAmmo, "a patrol lion fired before its paws reached the grip");
+  director.updateLionStance(lion, STEP, true);
+  assert.equal(lion.collider.height, lion.character.readyBody.standingHeight);
+  director._fire(lion);
+  assert.equal(lion.magazine, initialAmmo - 1, "the upright patrol lion did not fire");
+  director._moveToward(lion, destination, lion.moveSpeed, STEP);
+  assert(lion.rig.root.position.distanceTo(start) / runDistance < .6, "armed lion moved at its running speed");
+  lion.rig.root.position.copy(start);
+  lion.state = EnemyState.PATROL;
+  lion.canSeePlayer = false;
+  for (let i = 0; i < 54; i++) director.updateLionStance(lion, STEP, true);
+  assert(lion.lionStance.ready > 0 && lion.lionStance.ready < 1, "lion snapped back to running");
+  for (let i = 0; i < 16; i++) director.updateLionStance(lion, STEP, true);
+  assert.equal(lion.collider.height, lion.character.body.standingHeight);
+  const shooter = director.enemies.find((e) => e.characterId === 'human');
+  const player = director.player;
+  const build = characterBody("yellow-duck");
+  director.state.characterId = "yellow-duck";
+  player.position.set(shooter.rig.root.position.x, 0, -4);
+  player.eyePosition.copy(player.position).addScaledVector(UP, build.standingEye);
+  Object.assign(player.snapshot, { stanceHeight: build.standingHeight, capsuleRadius: build.radius });
+  director._resolvePlayer();
+  const clear = [];
+  const unsubscribe = director.events.on("projectile:spawn", (shot) => clear.push(shot.clearShot));
+  for (const targetHeight of [build.standingHeight + 0.40, build.standingHeight * 0.48]) {
+    shooter.aimPoint.copy(player.position).addScaledVector(UP, targetHeight);
+    director._fire(shooter);
+  }
+  unsubscribe();
+  assert.deepEqual(clear, [false, true], "enemy fire should pass above a duck player and hit its breast");
+  physics.addStatic({ id: "low-counter", min: [-2, 0, -2.2], max: [CHARACTER_IDS.length * 5, 1.10, -1.9] });
+  for (const enemy of director.enemies) {
+    director._playerPosition.copy(enemy.rig.root.position).add(new THREE.Vector3(0, 1.65, -12));
+    director._updatePerception(enemy, 0.2);
+    assert.equal(enemy.canSeePlayer, enemy.eyeHeight > 1.1, "perception should follow the character's eyes over cover");
+  }
+  for (const enemy of director.enemies) director.applyDamage(enemy.id, 1000, "torso");
+  stepDirector(director, CHARACTER_IDS.length * 100);
+  assert.equal(director.spawnedCount, CHARACTER_IDS.length * 2);
+  assert.deepEqual(new Set(director.enemies.slice(CHARACTER_IDS.length).map((enemy) => enemy.characterId)), new Set(CHARACTER_IDS),
+    "reinforcements should draw from the same shuffled cast");
+}
+
 export function runEnemyAiContract() {
   const harness = createHarness();
   const { director, events, player } = harness;
@@ -121,7 +260,7 @@ export function runEnemyAiContract() {
 
   resetEnemy(enemy);
   for (const angle of [-34, 34]) {
-    placePlayer(player, angle);
+    placePlayer(player, angle, 14, enemy.rig.eyeWorld?.(new THREE.Vector3()) ?? enemy.rig.root.position);
     director._resolvePlayer();
     director._updatePerception(enemy, enemy.perceptionInterval);
     assert.equal(
@@ -132,7 +271,7 @@ export function runEnemyAiContract() {
     enemy.detection = 0;
   }
   for (const angle of [-36, 36, 180]) {
-    placePlayer(player, angle);
+    placePlayer(player, angle, 14, enemy.rig.eyeWorld?.(new THREE.Vector3()) ?? enemy.rig.root.position);
     director._resolvePlayer();
     director._updatePerception(enemy, enemy.perceptionInterval);
     assert.equal(
@@ -233,6 +372,7 @@ export function runEnemyAiContract() {
   assert.equal(enemy.despawned, true, "corpse did not despawn after its linger time");
   assert.equal(enemy.rig.root.visible, false, "despawned corpse remained visible");
 
+  checkCharacterCast(director, harness.physics);
   director.dispose();
   return {
     coneDegrees: ENEMY_VISION_HALF_ANGLE_DEGREES,

@@ -188,7 +188,90 @@ export function runPhysicsStepContract() {
   );
 }
 
-  return { checks: 10, maxStepHeight: CAPSULE.maxStepHeight };
+  {
+    const world = createWorld();
+    addBox(world, 'low-shelf', [1, 1.0, -1], [2.5, 1.12, 1]);
+    const input = { right: false, crouch: false };
+    const controller = new PlayerController({ physics: world, input });
+    const tick = (frames) => {
+      for (let i = 0; i < frames; i++) controller.fixedUpdate(1 / 60);
+    };
+    for (const character of ['yellow-duck', 'white-duck', 'human']) {
+      controller.setCharacter(character);
+      controller.reset();
+      controller.teleport(new THREE.Vector3(0.3, 0, 0), 0);
+      input.right = true;
+      input.crouch = false;
+      tick(30);
+      assert(controller.position.x < 0.68, `${character} walked through the one-metre shelf standing`);
+      input.crouch = true;
+      tick(32);
+      if (character === 'human') {
+        assert(controller.position.x < 0.68, 'crouched operator fit below a one-metre shelf');
+      } else {
+        assert(controller.position.x > 1.25 && controller.position.x < 2.5, 'crouched duck did not enter');
+        input.crouch = false;
+        input.right = false;
+        tick(30);
+        assert(controller.crouched && controller.stanceHeight < 1, 'duck stood up inside the shelf');
+        input.right = true;
+        tick(100);
+        assert(controller.position.x > 3 && !controller.crouched && controller.stanceHeight > 1,
+          'duck did not stand once clear of the shelf');
+      }
+    }
+    controller.dispose();
+  }
+  {
+    const world = createWorld();
+    world.addStatic({ id: 'overhead-ramp', kind: 'ramp', rampAxis: 'x', rampDirection: 1,
+      min: [-1, 1.0, -1], max: [1, 1.1, 1] });
+    const input = { crouch: true };
+    const controller = new PlayerController({ physics: world, input });
+    controller.setCharacter('yellow-duck');
+    controller.teleport(new THREE.Vector3(0, 0, 0), 0);
+    for (let i = 0; i < 45; i++) controller.fixedUpdate(1 / 60);
+    input.crouch = false;
+    for (let i = 0; i < 45; i++) controller.fixedUpdate(1 / 60);
+    assert(controller.crouched && controller.stanceHeight < 1, 'duck stood through the underside of a ramp');
+    controller.dispose();
+  }
+  {
+    const world = createWorld();
+    addBox(world, 'lion-runway', [-10, -1, -100], [10, 0, -9]);
+    addBox(world, 'lion-low-den', [-2, 1.17, -2], [2, 1.4, 2]);
+    const input = { forward: true, sprint: true };
+    const controller = new PlayerController({ physics: world, input });
+    controller.setCharacter('lion');
+    controller.teleport(new THREE.Vector3(0, .002, 0));
+    assert.equal(controller.canRaiseLion(), false, 'lion can draw into a ceiling lower than its crouched armed body');
+    controller.teleport(new THREE.Vector3(0, .002, -5));
+    assert.equal(controller.canRaiseLion(), true);
+    const advance = (frames, engage) => {
+      for (let i = 0; i < frames; i++) {
+        controller.updateLionStance(1/60, engage, true);
+        controller.fixedUpdate(1/60);
+      }
+    };
+    advance(60, false);
+    const runSpeed = controller.snapshot.speed;
+    assert(runSpeed > 8, 'four-foot lion has no running advantage');
+    advance(12, true);
+    assert(controller.eyeHeight > .9 && controller.eyeHeight < 1.47);
+    assert.equal(controller.snapshot.lionAction, 'raise');
+    advance(48, true);
+    near(controller.eyeHeight, 1.47);
+    near(controller.stanceHeight, 1.70);
+    assert(controller.snapshot.speed < 3 && !controller.snapshot.sprinting, 'upright lion can still sprint');
+    advance(54, false);
+    assert(controller.snapshot.lionReady > 0 && controller.snapshot.lionReady < 1);
+    assert.equal(controller.snapshot.lionAction, 'stow');
+    advance(45, false);
+    near(controller.eyeHeight, .90);
+    near(controller.snapshot.speed, runSpeed);
+    controller.dispose();
+  }
+  return { checks: 13, maxStepHeight: CAPSULE.maxStepHeight };
 }
 
 const invokedDirectly =

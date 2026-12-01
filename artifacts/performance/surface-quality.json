@@ -1,0 +1,497 @@
+{
+  "baseline": "ca07287c9e85178591c7b57da4f24f0e5cfe6197",
+  "candidate": "ada7f8b3344bdfd20ab8e00d0024cf22b7ef84a7",
+  "verificationRun": "https://github.com/YiTaChen/fps_sol_one_shot/actions/runs/46306806329",
+  "nativeMediumMovingCombat": {
+    "baseline": {
+      "browser": "158.0.8127.38",
+      "renderer": "ANGLE (AMD, ANGLE Metal Renderer: AMD Radeon Pro 560X, Unspecified Version)",
+      "seed": 20364035,
+      "warmupFrames": 120,
+      "measuredFrames": 600,
+      "drawingBuffer": [
+        1280,
+        720
+      ],
+      "startingHostLoad": [
+        327.7099609375,
+        305.46533203125,
+        215.61767578125
+      ],
+      "method": "Uncapped frame loop with GPU finish after every render",
+      "shotsFired": 60,
+      "reloads": 2,
+      "distanceMeters": 28.555,
+      "medianFrameMs": 64.5,
+      "p95FrameMs": 167.7,
+      "medianDrawCalls": 470,
+      "p95DrawCalls": 591,
+      "medianSubmittedTriangles": 453005,
+      "p95SubmittedTriangles": 493009,
+      "browserErrors": []
+    },
+    "candidate": {
+      "browser": "158.0.8127.38",
+      "renderer": "ANGLE (AMD, ANGLE Metal Renderer: AMD Radeon Pro 560X, Unspecified Version)",
+      "seed": 20364035,
+      "warmupFrames": 120,
+      "measuredFrames": 600,
+      "drawingBuffer": [
+        1280,
+        720
+      ],
+      "startingHostLoad": [
+        310.70751953125,
+        300.31787109375,
+        236.70556640625
+      ],
+      "method": "Uncapped frame loop with GPU finish after every render",
+      "shotsFired": 60,
+      "reloads": 2,
+      "distanceMeters": 28.555,
+      "medianFrameMs": 40.8,
+      "p95FrameMs": 85.3,
+      "medianDrawCalls": 457,
+      "p95DrawCalls": 564,
+      "medianSubmittedTriangles": 464501,
+      "p95SubmittedTriangles": 504605,
+      "browserErrors": []
+    },
+    "timingLimitation": "Both samples ran on a heavily contended host. Use frame times as observations for this session. They do not establish uncontended gameplay FPS."
+  },
+  "high1080FullFrame": {
+    "baseline": {
+      "wide-street": {
+        "calls": 2287,
+        "triangles": 1564869,
+        "glError": 0
+      },
+      "relay-terminal": {
+        "calls": 1008,
+        "triangles": 965865,
+        "glError": 0
+      },
+      "live-inspect-gloves": {
+        "calls": 787,
+        "triangles": 892173,
+        "glError": 0
+      }
+    },
+    "candidate": {
+      "wide-street": {
+        "calls": 1136,
+        "triangles": 790582,
+        "glError": 0
+      },
+      "relay-terminal": {
+        "calls": 499,
+        "triangles": 489234,
+        "glError": 0
+      },
+      "live-inspect-gloves": {
+        "calls": 436,
+        "triangles": 464291,
+        "glError": 0
+      }
+    }
+  },
+  "mediumShadowRefreshAndReuse": {
+    "browser": "151.0.7922.34",
+    "seed": 20364035,
+    "viewport": [
+      1280,
+      720
+    ],
+    "quality": "medium",
+    "errors": [],
+    "sources": {
+      "baseline": {
+        "commit": "ca07287c9e85178591c7b57da4f24f0e5cfe6197",
+        "scenes": {
+          "wide-street": {
+            "refresh": {
+              "calls": 1154,
+              "triangles": 782848,
+              "points": 510,
+              "lines": 0,
+              "glError": 0,
+              "shadowFrameAfter": 1,
+              "pendingShadowUpdate": false
+            },
+            "reuse": {
+              "calls": 792,
+              "triangles": 611808,
+              "points": 510,
+              "lines": 0,
+              "glError": 0,
+              "shadowFrameAfter": 2,
+              "pendingShadowUpdate": false
+            },
+            "buffer": [
+              1280,
+              720
+            ],
+            "shadowAutoUpdate": false,
+            "graphics": {
+              "vendor": "Google Inc. (Google)",
+              "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+            },
+            "authored": {
+              "asphalt": "ash-market:asphalt:albedo",
+              "brick": "ash-market:brick:albedo"
+            }
+          },
+          "live-inspect-gloves": {
+            "refresh": {
+              "calls": 460,
+              "triangles": 454919,
+              "points": 510,
+              "lines": 0,
+              "glError": 0,
+              "shadowFrameAfter": 1,
+              "pendingShadowUpdate": false
+            },
+            "reuse": {
+              "calls": 444,
+              "triangles": 452879,
+              "points": 510,
+              "lines": 0,
+              "glError": 0,
+              "shadowFrameAfter": 2,
+              "pendingShadowUpdate": false
+            },
+            "buffer": [
+              1280,
+              720
+            ],
+            "shadowAutoUpdate": false,
+            "graphics": {
+              "vendor": "Google Inc. (Google)",
+              "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+            },
+            "authored": {
+              "asphalt": "ash-market:asphalt:albedo",
+              "brick": "ash-market:brick:albedo"
+            }
+          }
+        }
+      },
+      "candidate": {
+        "commit": "ada7f8b3344bdfd20ab8e00d0024cf22b7ef84a7",
+        "scenes": {
+          "wide-street": {
+            "refresh": {
+              "calls": 1136,
+              "triangles": 790582,
+              "points": 510,
+              "lines": 0,
+              "glError": 0,
+              "shadowFrameAfter": 1,
+              "pendingShadowUpdate": false
+            },
+            "reuse": {
+              "calls": 774,
+              "triangles": 619542,
+              "points": 510,
+              "lines": 0,
+              "glError": 0,
+              "shadowFrameAfter": 2,
+              "pendingShadowUpdate": false
+            },
+            "buffer": [
+              1280,
+              720
+            ],
+            "shadowAutoUpdate": false,
+            "graphics": {
+              "vendor": "Google Inc. (Google)",
+              "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+            },
+            "authored": {
+              "asphalt": "ash-market:asphalt:albedo",
+              "brick": "ash-market:brick:albedo"
+            }
+          },
+          "live-inspect-gloves": {
+            "refresh": {
+              "calls": 436,
+              "triangles": 464291,
+              "points": 510,
+              "lines": 0,
+              "glError": 0,
+              "shadowFrameAfter": 1,
+              "pendingShadowUpdate": false
+            },
+            "reuse": {
+              "calls": 420,
+              "triangles": 462251,
+              "points": 510,
+              "lines": 0,
+              "glError": 0,
+              "shadowFrameAfter": 2,
+              "pendingShadowUpdate": false
+            },
+            "buffer": [
+              1280,
+              720
+            ],
+            "shadowAutoUpdate": false,
+            "graphics": {
+              "vendor": "Google Inc. (Google)",
+              "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+            },
+            "authored": {
+              "asphalt": "ash-market:asphalt:albedo",
+              "brick": "ash-market:brick:albedo"
+            }
+          }
+        }
+      }
+    }
+  },
+  "nativeHighFixedCamera": {
+    "method": "Fixed-camera 1920x1080 High native render and GPU finish. Both pages warm, frame order alternates A/B then B/A. This measures synchronous rendering cost, not gameplay FPS.",
+    "browser": "158.0.8127.38",
+    "pages": {
+      "before": {
+        "renderer": "ANGLE (AMD, ANGLE Metal Renderer: AMD Radeon Pro 560X, Unspecified Version)",
+        "buffer": [
+          1920,
+          1080
+        ],
+        "asphalt": "ash-market:asphalt:albedo",
+        "brick": "ash-market:brick:albedo",
+        "wear": {}
+      },
+      "after": {
+        "renderer": "ANGLE (AMD, ANGLE Metal Renderer: AMD Radeon Pro 560X, Unspecified Version)",
+        "buffer": [
+          1920,
+          1080
+        ],
+        "asphalt": "ash-market:asphalt:albedo",
+        "brick": "ash-market:brick:albedo",
+        "wear": {
+          "road": "HTMLImageElement",
+          "mineral": "HTMLImageElement"
+        }
+      }
+    },
+    "pairs": 50,
+    "summary": {
+      "beforeMedianMs": 39,
+      "afterMedianMs": 13,
+      "medianPairedDifferenceMs": -22.299999997019768,
+      "medianPairedRatio": 0.3685800605793698,
+      "fractionAfterFaster": 1,
+      "beforeDrawCalls": 2183,
+      "afterDrawCalls": 1084,
+      "beforeTriangles": 1453741,
+      "afterTriangles": 735018
+    },
+    "errors": [],
+    "orderAlternates": true,
+    "frameTimesMilliseconds": [
+      [
+        20.8,
+        15.2
+      ],
+      [
+        22.1,
+        13.1
+      ],
+      [
+        21.8,
+        14
+      ],
+      [
+        20.9,
+        12.9
+      ],
+      [
+        20.6,
+        12.9
+      ],
+      [
+        20.6,
+        11.9
+      ],
+      [
+        41.9,
+        13
+      ],
+      [
+        21.4,
+        13.3
+      ],
+      [
+        70.6,
+        12.8
+      ],
+      [
+        21.1,
+        12
+      ],
+      [
+        70,
+        11.7
+      ],
+      [
+        65.6,
+        12.4
+      ],
+      [
+        74.4,
+        12.7
+      ],
+      [
+        21.3,
+        14.5
+      ],
+      [
+        75.2,
+        13.1
+      ],
+      [
+        39,
+        12.6
+      ],
+      [
+        68.7,
+        12.5
+      ],
+      [
+        21.4,
+        13
+      ],
+      [
+        66.4,
+        11.9
+      ],
+      [
+        51.6,
+        11.8
+      ],
+      [
+        48.4,
+        12.6
+      ],
+      [
+        44.5,
+        12.1
+      ],
+      [
+        54.7,
+        12.9
+      ],
+      [
+        84,
+        13
+      ],
+      [
+        39.1,
+        15
+      ],
+      [
+        24.6,
+        14.5
+      ],
+      [
+        87.2,
+        13.4
+      ],
+      [
+        20.2,
+        14.1
+      ],
+      [
+        22.4,
+        14
+      ],
+      [
+        40.4,
+        12.8
+      ],
+      [
+        52.2,
+        15.2
+      ],
+      [
+        21.7,
+        12.7
+      ],
+      [
+        35.3,
+        13
+      ],
+      [
+        23.1,
+        13
+      ],
+      [
+        21.8,
+        13.8
+      ],
+      [
+        29.7,
+        13.1
+      ],
+      [
+        24.1,
+        15.1
+      ],
+      [
+        80.9,
+        13.4
+      ],
+      [
+        22.4,
+        15.1
+      ],
+      [
+        34.2,
+        13.1
+      ],
+      [
+        89.2,
+        13.6
+      ],
+      [
+        23.4,
+        12.3
+      ],
+      [
+        61.7,
+        11.7
+      ],
+      [
+        39.4,
+        12.9
+      ],
+      [
+        33.1,
+        12.2
+      ],
+      [
+        45.6,
+        13.3
+      ],
+      [
+        62.8,
+        13.9
+      ],
+      [
+        24.7,
+        12.6
+      ],
+      [
+        85.8,
+        13.4
+      ],
+      [
+        35.7,
+        14.1
+      ]
+    ]
+  }
+}

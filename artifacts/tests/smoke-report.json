@@ -1,21 +1,41 @@
 {
   "status": "passed",
-  "durationMs": 567939.834782,
+  "durationMs": 62235.937036,
   "results": [
     {
       "name": "physics step contract",
       "status": "passed",
-      "detail": "10 collision cases"
+      "detail": "13 collision cases"
+    },
+    {
+      "name": "district route contract",
+      "status": "passed",
+      "detail": "4 reachable objective locations across 2 seeds"
     },
     {
       "name": "enemy AI contract",
       "status": "passed",
-      "detail": "±35°, 2.88s reaction, 103/240 hits"
+      "detail": "±35°, 2.88s reaction, 105/240 hits"
     },
     {
       "name": "local progression contract",
       "status": "passed",
       "detail": "validated through operation 100000"
+    },
+    {
+      "name": "armory economy",
+      "status": "passed",
+      "detail": "1400 opening credits, owned gear, caps, and retry"
+    },
+    {
+      "name": "arsenal contract",
+      "status": "passed",
+      "detail": "six silhouettes, weapon inspection, cadence, scope cycle, ammo, and obstructed melee"
+    },
+    {
+      "name": "throwable effects",
+      "status": "passed",
+      "detail": "flight, cover, haze sight, stasis, capacity, and reset"
     },
     {
       "name": "game boot",
@@ -30,7 +50,7 @@
     {
       "name": "enemy population",
       "status": "passed",
-      "detail": "7 procedural soldiers"
+      "detail": "7 patrol opponents"
     },
     {
       "name": "start state",
@@ -40,7 +60,7 @@
     {
       "name": "deterministic movement",
       "status": "passed",
-      "detail": "8.39 m"
+      "detail": "8.49 m"
     },
     {
       "name": "advanced locomotion",
@@ -51,6 +71,11 @@
       "name": "collision and continuous slope",
       "status": "passed",
       "detail": "landed at y=0.48 m"
+    },
+    {
+      "name": "render presets and paused frame reuse",
+      "status": "passed",
+      "detail": "high, low and medium redraw on change and retain the paused frame"
     },
     {
       "name": "pause and input reset",
@@ -80,7 +105,7 @@
     {
       "name": "real ballistic combat",
       "status": "passed",
-      "detail": "target 100 → 0; player 100 → 87.95955292740837"
+      "detail": "target 100 → 44; player 100 → 87.95955292740837"
     },
     {
       "name": "objective victory loop",
@@ -108,6 +133,36 @@
       "detail": ""
     },
     {
+      "name": "relay route and extraction",
+      "status": "passed",
+      "detail": "3 relays, early exit, damage, pause, replay"
+    },
+    {
+      "name": "staged power and signal decoy",
+      "status": "passed",
+      "detail": "3 power stages, one pulse, pause and replay"
+    },
+    {
+      "name": "short click and same-step aim",
+      "status": "passed",
+      "detail": "yaw difference 0.0072 rad"
+    },
+    {
+      "name": "browser armory and combat",
+      "status": "passed",
+      "detail": "10 item images, zoom, purchases, shoulder equipment, scope, melee, and utility release"
+    },
+    {
+      "name": "practice range and deployment",
+      "status": "passed",
+      "detail": "target hit, free equipment, safe return, and isolated economy"
+    },
+    {
+      "name": "character selection and patrols",
+      "status": "passed",
+      "detail": "roster portraits and heights, first-person and shoulder equipment, mixed patrol, and retry"
+    },
+    {
       "name": "console and page errors",
       "status": "passed",
       "detail": "none"
@@ -120,40 +175,40 @@
     "httpErrors": []
   },
   "gameDiagnostics": {
-    "frameCount": 43,
+    "frameCount": 109,
     "medianFrameMs": 50.00000074505806,
     "p95FrameMs": 250,
     "medianFps": 19.99999970197678,
-    "elapsedMs": 557307.2999999998,
+    "elapsedMs": 55913.89999999991,
     "counters": {
-      "listeners": 60,
-      "enemies": 12,
+      "listeners": 86,
+      "enemies": 7,
       "particles": 0
     },
     "errors": [],
     "renderer": {
       "memory": {
-        "geometries": 358,
-        "textures": 88
+        "geometries": 493,
+        "textures": 118
       },
       "render": {
-        "frame": 2289,
-        "calls": 0,
-        "triangles": 0,
-        "points": 0,
+        "frame": 5858,
+        "calls": 388,
+        "triangles": 494085,
+        "points": 510,
         "lines": 0
       }
     },
     "rendererInfo": {
       "memory": {
-        "geometries": 358,
-        "textures": 88
+        "geometries": 493,
+        "textures": 118
       },
       "render": {
-        "frame": 2289,
-        "calls": 0,
-        "triangles": 0,
-        "points": 0,
+        "frame": 5858,
+        "calls": 388,
+        "triangles": 494085,
+        "points": 510,
         "lines": 0
       }
     }

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { characterDefinition } from '../characters/Characters.js';
+import { LionStance } from '../characters/LionStance.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -19,6 +21,8 @@ const MANTLE_BEFORE = new THREE.Vector3();
 const DAMAGE_DIRECTION = new THREE.Vector3();
 const EULER = new THREE.Euler(0, 0, 0, 'YXZ');
 
+const HEIGHT_FIELDS = ['standingHeight', 'standingEye', 'crouchingHeight', 'crouchingEye'];
+
 const DEFAULTS = Object.freeze({
   maxHealth: 100,
   spawn: [0, 0.04, 7],
@@ -31,9 +35,9 @@ const DEFAULTS = Object.freeze({
   walkSpeed: 4.25,
   sprintSpeed: 7.15,
   crouchSpeed: 2.35,
-  groundAcceleration: 31,
+  groundAcceleration: 39,
   airAcceleration: 8.5,
-  groundDeceleration: 24,
+  groundDeceleration: 31,
   jumpSpeed: 5.45,
   gravity: 18.5,
   maxFallSpeed: 32,
@@ -202,6 +206,13 @@ export class PlayerController {
       context = null;
     }
     this.options = { ...DEFAULTS, ...options };
+    const { standingHeight, crouchingHeight, standingEye, crouchingEye, radius } = this.options;
+    this.operatorBody = { standingHeight, crouchingHeight, standingEye, crouchingEye, radius };
+    this.standingCapsule = { height: standingHeight, radius };
+    this.bodyScale = 1;
+    this.sensitivity = 1;
+    this.adsSensitivity = 0.65;
+    this.motionScale = 1;
     this.context = null;
     this.events = null;
     this.physics = null;
@@ -250,7 +261,6 @@ export class PlayerController {
     this._landImpulse = 0;
     this._cameraRoll = 0;
     this._lookInertiaX = 0;
-    this._lookInertiaY = 0;
     this._recoilPitch = 0;
     this._recoilYaw = 0;
     this._damageKick = 0;
@@ -287,6 +297,8 @@ export class PlayerController {
       mantling: this.mantling,
       lean: this.lean,
       eyeHeight: this.eyeHeight,
+      stanceHeight: this.stanceHeight,
+      capsuleRadius: this.capsule.radius,
       speed: 0,
       moveState: this.moveState,
     };
@@ -319,7 +331,73 @@ export class PlayerController {
     return this;
   }
 
+  setCharacter(id) {
+    this.character = characterDefinition(id);
+    this.lionStance = this.character.readyBody ? new LionStance() : null;
+    if (this.lionStance) this.lowReadyCapsule = { radius: this.character.body.radius, height: this.character.readyBody.crouchingHeight };
+    const body = this.character.body ?? this.operatorBody;
+    Object.assign(this.options, body);
+    this.bodyScale = body.standingHeight / this.operatorBody.standingHeight;
+    this.eyeHeight = this.crouched ? body.crouchingEye : body.standingEye;
+    this.stanceHeight = this.crouched ? body.crouchingHeight : body.standingHeight;
+    this.standingCapsule.height = body.standingHeight;
+    this.standingCapsule.radius = body.radius;
+    this.capsule.radius = body.radius;
+    this.capsule.height = this.stanceHeight;
+    this.capsule.halfHeight = this.stanceHeight * 0.5;
+    this._applyCameraPose(0, 1);
+    this._syncSnapshot();
+  }
+
+  // Start taking the weight on the hind legs only if the target pose fits.
+  // A low roof can allow a crouched firing stance while blocking a full stand.
+  canRaiseLion() {
+    if (this.sliding || this.mantling) return false;
+    if (this.stanceHeight >= this.lowReadyCapsule.height) return true;
+    if (this.physics?.capsuleClear?.(this.position, this.lowReadyCapsule) === false) return false;
+    RAY_ORIGIN.copy(this.position).addScaledVector(UP, this.stanceHeight - .04);
+    const rise = this.lowReadyCapsule.height - this.stanceHeight + .04;
+    return !this._raycast(RAY_ORIGIN, UP, rise);
+  }
+
+  updateLionStance(dt, engage, clear) {
+    const stance = this.lionStance;
+    const body = this.character.body, armed = this.character.readyBody;
+    const previous = stance.ready;
+    stance.advance(dt, engage, clear);
+    if (stance.ready === previous) return;
+    const options = this.options;
+    const crouch = clamp01((options.standingHeight - this.stanceHeight)
+      / (options.standingHeight - options.crouchingHeight));
+    for (const name of HEIGHT_FIELDS) {
+      options[name] = THREE.MathUtils.lerp(body[name], armed[name], stance.ready);
+    }
+    this.standingCapsule.height = options.standingHeight;
+    // Preserve crouch blending through the rise. Under an overhang, begin
+    // tucking the head and keep the capsule below the last clear height.
+    let height = THREE.MathUtils.lerp(options.standingHeight, options.crouchingHeight, crouch);
+    if (height > this.stanceHeight) {
+      this.capsule.height = height;
+      if (this.physics?.capsuleClear?.(this.position, this.capsule) === false) {
+        height = this.stanceHeight;
+        this.crouched = true;
+      }
+    }
+    const blend = clamp01((options.standingHeight - height) / (options.standingHeight - options.crouchingHeight));
+    this.stanceHeight = height;
+    this.eyeHeight = THREE.MathUtils.lerp(options.standingEye, options.crouchingEye, blend);
+    this.bodyScale = options.standingHeight / this.operatorBody.standingHeight;
+    this.capsule.height = height;
+    this.capsule.halfHeight = height * .5;
+  }
+
   reset() {
+    if (this.lionStance) {
+      this.lionStance.reset();
+      Object.assign(this.options, this.character.body);
+      this.standingCapsule.height = this.options.standingHeight;
+      this.bodyScale = this.options.standingHeight / this.operatorBody.standingHeight;
+    }
     this.position.copy(this.spawnPosition);
     this.previousPosition.copy(this.position);
     this.velocity.set(0, 0, 0);
@@ -348,7 +426,6 @@ export class PlayerController {
     this._landImpulse = 0;
     this._cameraRoll = 0;
     this._lookInertiaX = 0;
-    this._lookInertiaY = 0;
     this._recoilPitch = 0;
     this._recoilYaw = 0;
     this._damageKick = 0;
@@ -447,7 +524,7 @@ export class PlayerController {
       return;
     }
 
-    this._updateLook();
+    this.sampleLook();
     if (this.mantling) this._fixedMantle(dt);
     else this._fixedMovement(dt);
 
@@ -469,23 +546,36 @@ export class PlayerController {
     this._syncSnapshot();
   }
 
-  _updateLook() {
+  applyControls(settings) {
+    this.sensitivity = settings.sensitivity / 100;
+    this.adsSensitivity = settings.adsSensitivity / 100;
+    this.motionScale = settings.reducedMotion ? 0 : 1;
+  }
+
+  syncAimCamera() {
+    this._applyCameraPose(0, 1);
+  }
+
+  sampleLook() {
+    if (!this.enabled || !this.alive) return;
     readLook(this.input, this._lookDelta);
     if (!this._lookDelta.x && !this._lookDelta.y) return;
-    this.yaw -= this._lookDelta.x * this.options.lookSensitivity;
-    this.pitch -= this._lookDelta.y * this.options.lookSensitivity;
+    const weapon = this.context?.state?.weapon;
+    const aiming = this.input?.buttonDown?.(2) && (!this.lionStance || this.lionStance.ready === 1)
+      && !weapon?.reloading && !weapon?.melee;
+    const scopeScale = aiming && weapon?.scope
+      ? THREE.MathUtils.lerp(1, 0.43, weapon.ads ?? 0)
+      : 1;
+    const sensitivity = this.options.lookSensitivity * this.sensitivity
+      * (aiming ? this.adsSensitivity * scopeScale : 1);
+    this.yaw -= this._lookDelta.x * sensitivity;
+    this.pitch -= this._lookDelta.y * sensitivity;
     this.pitch = THREE.MathUtils.clamp(this.pitch, -Math.PI * 0.475, Math.PI * 0.475);
-    if (this.yaw > Math.PI) this.yaw -= Math.PI * 2;
-    else if (this.yaw < -Math.PI) this.yaw += Math.PI * 2;
+    this.yaw = THREE.MathUtils.euclideanModulo(this.yaw + Math.PI, Math.PI * 2) - Math.PI;
     this._lookInertiaX = THREE.MathUtils.clamp(
       this._lookInertiaX - this._lookDelta.x * 0.00022,
       -0.018,
       0.018,
-    );
-    this._lookInertiaY = THREE.MathUtils.clamp(
-      this._lookInertiaY - this._lookDelta.y * 0.00018,
-      -0.014,
-      0.014,
     );
   }
 
@@ -522,6 +612,7 @@ export class PlayerController {
       && this.grounded
       && sprintDown
       && moveY > 0.15
+      && !(this.lionStance?.phase > 0)
       && horizontalSpeed >= this.options.slideMinSpeed
     ) {
       this.sliding = true;
@@ -550,12 +641,17 @@ export class PlayerController {
         this.sliding = false;
       }
     } else {
-      const wantsSprint = sprintDown && moveY > 0.35 && !crouchDown && this.grounded;
-      this.sprinting = wantsSprint;
+      const weapon = this.context?.state?.weapon;
+      const aimWeight = weapon?.scope ? (weapon.ads ?? 0) : 0;
+      const posture = this.lionStance;
+      const load = posture ? THREE.MathUtils.lerp(1, weapon?.mobility ?? 1, posture.ready) : weapon?.mobility ?? 1;
+      const mobility = load * (1 - 0.28 * aimWeight) * (posture?.walkMultiplier ?? 1);
+      const wantsSprint = sprintDown && moveY > 0.35 && !crouchDown && this.grounded && aimWeight < 0.5;
+      this.sprinting = wantsSprint && (!posture || posture.ready < 0.5);
       const targetSpeed = crouchDown
         ? this.options.crouchSpeed
         : wantsSprint
-          ? this.options.sprintSpeed
+          ? THREE.MathUtils.lerp(this.options.sprintSpeed, this.options.walkSpeed, posture?.ready ?? 0)
           : this.options.walkSpeed;
       const hasWish = WISH.lengthSq() > 1e-5;
       const acceleration = this.grounded
@@ -563,8 +659,8 @@ export class PlayerController {
           ? this.options.groundAcceleration
           : this.options.groundDeceleration
         : this.options.airAcceleration;
-      const targetX = WISH.x * targetSpeed;
-      const targetZ = WISH.z * targetSpeed;
+      const targetX = WISH.x * targetSpeed * mobility;
+      const targetZ = WISH.z * targetSpeed * mobility;
       this.velocity.x = moveToward(this.velocity.x, targetX, acceleration * dt);
       this.velocity.z = moveToward(this.velocity.z, targetZ, acceleration * dt);
     }
@@ -764,6 +860,8 @@ export class PlayerController {
 
   _canStand() {
     if (!this.crouched && this.stanceHeight > this.options.standingHeight - 0.04) return true;
+    // The capsule catches shelf edges; the upward ray also sees sloped surfaces.
+    if (this.physics?.capsuleClear?.(this.position, this.standingCapsule) === false) return false;
     if (!this.physics || typeof this.physics.raycast !== 'function') return true;
     RAY_ORIGIN.copy(this.position).addScaledVector(UP, this.stanceHeight - 0.08);
     const clearance = this.options.standingHeight - this.stanceHeight + 0.1;
@@ -904,10 +1002,12 @@ export class PlayerController {
     const bobRate = this.sprinting ? 12.2 : this.crouched ? 6.4 : 8.7;
     this._bobPhase += dt * bobRate * Math.max(0.2, movementWeight);
 
-    const bobY = Math.sin(this._bobPhase * 2) * 0.018 * this._bobWeight;
-    const bobX = Math.sin(this._bobPhase) * 0.012 * this._bobWeight;
-    const landingY = -this._landImpulse * 0.095;
-    const damageRoll = Math.sin(this._time * 35) * this._damageKick * 0.014;
+    const adsWeight = this.context?.state?.weapon?.ads ?? 0;
+    const sway = this.motionScale * this.bodyScale * (1 - 0.72 * adsWeight);
+    const bobY = Math.sin(this._bobPhase * 2) * 0.018 * this._bobWeight * sway;
+    const bobX = Math.sin(this._bobPhase) * 0.012 * this._bobWeight * sway;
+    const landingY = -this._landImpulse * 0.065 * this.motionScale * this.bodyScale;
+    const damageRoll = Math.sin(this._time * 35) * this._damageKick * 0.014 * this.motionScale;
 
     RIGHT.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     LEAN_OFFSET.copy(RIGHT).multiplyScalar(this.lean);
@@ -918,7 +1018,6 @@ export class PlayerController {
     this.camera.position.copy(CAMERA_POSITION);
 
     this._lookInertiaX = damp(this._lookInertiaX, 0, 15, dt);
-    this._lookInertiaY = damp(this._lookInertiaY, 0, 15, dt);
     const leanRatio = this.options.leanDistance > 0 ? this.lean / this.options.leanDistance : 0;
     this._cameraRoll = damp(
       this._cameraRoll,
@@ -927,9 +1026,9 @@ export class PlayerController {
       dt,
     );
     EULER.set(
-      this.pitch - this._recoilPitch + this._lookInertiaY,
+      this.pitch - this._recoilPitch,
       this.yaw - this._recoilYaw,
-      this._cameraRoll + this._lookInertiaX,
+      this._cameraRoll + this._lookInertiaX * sway,
     );
     this.camera.quaternion.setFromEuler(EULER);
     this.camera.updateMatrixWorld();
@@ -950,6 +1049,11 @@ export class PlayerController {
     this.snapshot.mantling = this.mantling;
     this.snapshot.lean = this.lean;
     this.snapshot.eyeHeight = this.eyeHeight;
+    this.snapshot.stanceHeight = this.stanceHeight;
+    this.snapshot.lionReady = this.lionStance?.ready ?? 0;
+    this.snapshot.lionAction = this.snapshot.lionReady > 0 && this.snapshot.lionReady < 1
+      ? this.lionStance.hold > 0 ? 'raise' : 'stow' : '';
+    this.snapshot.capsuleRadius = this.capsule.radius;
     this.snapshot.speed = Math.hypot(this.velocity.x, this.velocity.z);
     this.snapshot.moveState = this.moveState;
   }
