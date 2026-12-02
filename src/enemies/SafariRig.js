@@ -19,6 +19,8 @@ const fromFlank = new THREE.Quaternion();
 const fallAxis = new THREE.Vector3();
 const alongPad = new THREE.Vector3(1, 0, 0);
 const biteEnd = new THREE.Vector3();
+const gaze = new THREE.Vector2();
+const headRotation = new THREE.Euler(0, 0, 0, 'YXZ');
 const clamp = THREE.MathUtils.clamp;
 
 // Work in the model's coordinates so that the grip can travel between a point
@@ -29,11 +31,11 @@ export function createSafariRig(id, assets, weaponId, definition) {
   const modelScale = definition.modelScale;
   const bite = giraffe ? createBiteGrip() : null;
   let stand = 0, stride = id * 1.37, motion = 0, recoil = 0, crouch = 0, elapsedFall = 0;
-  let aimWeight = 0;
+  let aimWeight = 0, headYaw = 0, headPitch = 0;
   let lastStance = {};
   const base = createAnimalRigBase({id, assets, definition, model, mount: model.root,
     // Include the forward reach of the face when the neck folds to crouch.
-    hitRadius: 1.47 * modelScale,
+    hitRadius: (giraffe ? 1.68 : 1.47) * modelScale,
     shadowRadius: (giraffe ? .69 : .64) * modelScale,
     poseEquipment(next) {
       if (bite) {
@@ -50,14 +52,7 @@ export function createSafariRig(id, assets, weaponId, definition) {
   // keeps its world dimensions, including its receiver and muzzle offsets.
   rifle.scale.setScalar(1 / modelScale);
 
-  function poseWeapon(stance) {
-    const weapon = base.weapon;
-    if (!weapon) return;
-    const reload = Math.sin(Math.PI * (stance.reload ?? 0));
-    const swing = Math.sin(Math.PI * (stance.swing ?? 0));
-    const throwing = Math.sin(Math.PI * (stance.throwProgress ?? 0));
-    const compact = weapon.pose === 'throwable' || weapon.pose === 'melee';
-    const point = giraffe ? model.jawSocket : model.eyeAnchor;
+  function readAim(stance, point) {
     bodyRoot.worldToLocal(point.getWorldPosition(eye));
     let yaw = 0, pitch = stance.pitch ?? 0;
     if (stance.aimPoint || stance.aimDirection) {
@@ -66,17 +61,37 @@ export function createSafariRig(id, assets, weaponId, definition) {
       yaw = clamp(Math.atan2(-aim.x, -aim.z), -.48, .48);
       pitch = Math.atan2(aim.y, Math.hypot(aim.x, aim.z));
     }
-    pitch = clamp(pitch, -.90, .93);
+    gaze.set(yaw, clamp(pitch, -.90, .93));
+  }
+
+  function poseWeapon(stance) {
+    const weapon = base.weapon;
+    if (!weapon) return;
+    const reload = Math.sin(Math.PI * (stance.reload ?? 0));
+    const swing = Math.sin(Math.PI * (stance.swing ?? 0));
+    const throwing = Math.sin(Math.PI * (stance.throwProgress ?? 0));
+    const compact = weapon.pose === 'throwable' || weapon.pose === 'melee';
+    readAim(stance, giraffe ? model.jawSocket : model.eyeAnchor);
+    const yaw = gaze.x, pitch = gaze.y;
     if (giraffe) {
       rifle.position.copy(eye);
-      rifle.rotation.set(pitch * aimWeight - .10 * (1 - aimWeight) + .06 * recoil
-        + .22 * reload + .5 * throwing, yaw * aimWeight + .30 * swing,
-      -.11 - .19 * reload - .32 * swing, 'YXZ');
+      model.head.getWorldQuaternion(carried);
+      carried.premultiply(bodyRoot.getWorldQuaternion(turn).invert());
+      headRotation.setFromQuaternion(carried, 'YXZ');
+      // The dismounted side of the grip sways with the cheek at a walk.
+      // A player sighting down the barrel can still aim accurately from the hip.
+      const hasTarget = stance.aimPoint || stance.aimDirection || stance.pitch !== undefined;
+      const tracking = stance.aimDirection && !compact ? 1 : hasTarget ? aimWeight : 0;
+      rifle.rotation.set(
+        THREE.MathUtils.lerp(headRotation.x - .075, pitch, tracking) + .040 * recoil + .13 * reload + .25 * throwing,
+        THREE.MathUtils.lerp(headRotation.y, yaw, tracking) + .33 * swing,
+        headRotation.z - .065 - .14 * reload - .19 * swing, 'YXZ',
+      );
       // A small transverse leather pad fits between the lips. The renderer
       // rotates the equipment about this contact while the four hooves walk.
-      const offset = weapon.pose === 'throwable' ? .185 : weapon.pose === 'melee' ? .115
-        : weapon.pose === 'long' ? .166 : .140;
-      weapon.root.position.set(offset, compact ? -.062 : -.098, compact ? -.025 : -.058);
+      const offset = weapon.pose === 'throwable' ? .195 : weapon.pose === 'melee' ? .090
+        : weapon.pose === 'long' ? .184 : .109;
+      weapon.root.position.set(offset, compact ? -.040 : -.059, weapon.pose === 'long' ? -.105 : compact ? -.027 : -.072);
       bite.root.position.copy(weapon.root.position).multiplyScalar(-1 / weapon.scale);
       biteEnd.copy(weapon.root.position);
       biteEnd.y += .023;
@@ -145,8 +160,18 @@ export function createSafariRig(id, assets, weaponId, definition) {
     stride += dt * (1.2 + Math.min(19, (stance.speed ?? 3 * motion) * (giraffe ? 3.8 : 3.3))) / modelScale;
     bodyRoot.position.y = 0;
     bodyRoot.quaternion.identity();
-    model.setPose({phase: stride, speed: motion, gaitSpeed: stance.speed ?? 0, stand, crouch, pitch: stance.pitch ?? 0,
-      recoil, forward: stance.forward ?? 1, strafe: stance.strafe ?? 0, airborne: stance.airborne, hit});
+    if (giraffe) {
+      readAim(stance, model.jawSocket);
+      const swing = Math.sin(Math.PI * (stance.swing ?? 0));
+      const throwing = Math.sin(Math.PI * (stance.throwProgress ?? 0));
+      // Ease a patrol's neck back to its resting pose as it loses sight of a
+      // target. The player's jaw follows view input even between fixed steps.
+      const follow = id < 0 ? 1 : 1 - Math.exp(-13 * dt);
+      headYaw += (gaze.x + .24 * swing - headYaw) * follow;
+      headPitch += (gaze.y + .10 * throwing - headPitch) * follow;
+    }
+    model.setPose({phase: stride, speed: motion, gaitSpeed: stance.speed ?? 0, stand, crouch, pitch: giraffe ? headPitch : stance.pitch ?? 0,
+      yaw: headYaw, recoil, forward: stance.forward ?? 1, strafe: stance.strafe ?? 0, airborne: stance.airborne, hit});
     poseWeapon(stance);
     base.shadow.scale.set(.81, 1.22 - .27 * stand, 1);
   };

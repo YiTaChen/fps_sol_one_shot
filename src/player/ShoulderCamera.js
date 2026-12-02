@@ -12,6 +12,7 @@ export class ShoulderCamera {
     this.camera = camera;
     this.physics = physics;
     this.eye = new THREE.Vector3();
+    this.pivot = new THREE.Vector3();
     this.eyeRotation = new THREE.Quaternion();
     this.aim = new THREE.Vector3();
     this.target = new THREE.Vector3();
@@ -28,7 +29,7 @@ export class ShoulderCamera {
     this.across.crossVectors(UP, direction).normalize();
     let clearance = length;
     for (const [across, height] of FOOTPRINT) {
-      this.rayOrigin.copy(this.eye).addScaledVector(this.across, across);
+      this.rayOrigin.copy(this.pivot).addScaledVector(this.across, across);
       this.rayOrigin.y += height;
       const hit = this.physics.raycast(this.rayOrigin, direction, length + 0.15);
       if (hit) clearance = Math.min(clearance, hit.distance - 0.18);
@@ -49,6 +50,11 @@ export class ShoulderCamera {
     // A long neck raises the eye almost two metres above an operator's.
     // Give the giraffe room down to its hind hooves at level aim.
     const giraffe = player.character?.id === 'giraffe';
+    this.pivot.copy(this.eye);
+    if (giraffe) {
+      this.pivot.sub(player.headOffset);
+      this.pivot.y -= player.eyeHeight * .14;
+    }
     const length = BOOM_LENGTH * (giraffe ? bodyScale : scale);
     const lift = giraffe ? 0 : BOOM.y;
     const minimum = MIN_CLEARANCE * scale;
@@ -64,7 +70,7 @@ export class ShoulderCamera {
     }
     this.active = clearance >= minimum;
     if (!this.active) return false;
-    camera.position.addScaledVector(this.offset, clearance);
+    camera.position.copy(this.pivot).addScaledVector(this.offset, clearance);
     camera.lookAt(this.target);
     camera.updateMatrixWorld();
     return true;

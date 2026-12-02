@@ -278,6 +278,8 @@ export class EnemyDirector {
     this._playerVelocity = new THREE.Vector3();
     this._playerHeight = 1.78;
     this._playerRadius = 0.38;
+    this.playerTargetRig = null;
+    this._giraffeTargets = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     this._shotSerial = 0;
     this._lastListenerCount = 0;
     this.dynamicUnsubscribers = [];
@@ -701,6 +703,7 @@ export class EnemyDirector {
       ?? this.player?.position
       ?? this.context?.camera?.position;
     if (!toVector3(source, this._playerPosition)) return false;
+    this.playerTargetRig?.sampleBodyTargets(this._giraffeTargets);
     const footSource = snapshot?.position ?? this.player?.position;
     if (!toVector3(footSource, this._playerFootPosition)) {
       this._playerFootPosition.copy(this._playerPosition);
@@ -795,9 +798,9 @@ export class EnemyDirector {
     const detailDistance = highQuality ? 21 : 12;
     const weaponDistance = highQuality ? 16 : 7;
     const camera = this.context.camera;
-    // A scoped lion can fill the same screen area as one close to the player.
+    // A scoped animal can fill the same screen area as one close to the player.
     const hipFireFov = 72;
-    const lionDistanceScale = camera?.fov < hipFireFov
+    const animalDistanceScale = camera?.fov < hipFireFov
       ? Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(hipFireFov / 2))
       : 1;
     const capture = this.state?.phase === 'capture';
@@ -805,7 +808,7 @@ export class EnemyDirector {
       const enemy = this.enemies[i];
       if (enemy.despawned) continue;
       let cameraDistance = camera ? enemy.rig.root.position.distanceToSquared(camera.position) : 0;
-      if (enemy.characterId === 'lion') cameraDistance *= lionDistanceScale ** 2;
+      if (enemy.characterId === 'lion' || enemy.characterId === 'giraffe') cameraDistance *= animalDistanceScale ** 2;
       const near = capture || cameraDistance < detailDistance ** 2;
       enemy.rig.setRenderDetail?.(near, highQuality || capture, capture || cameraDistance < weaponDistance ** 2);
       this._poseRig(enemy, dt);
@@ -887,19 +890,25 @@ export class EnemyDirector {
       tmpLineOrigin.copy(enemy.rig.root.position).addScaledVector(Y_AXIS, enemy.eyeHeight);
       headBlocked = Boolean(muzzleObstruction(this.physics, tmpLineOrigin, tmpOrigin, enemy.id));
     }
-    tmpTarget.copy(this._playerPosition);
-    const distance = tmpOrigin.distanceTo(tmpTarget);
-    tmpDirection.subVectors(tmpTarget, tmpOrigin);
-    tmpDirection.y = 0;
-    if (tmpDirection.lengthSq() < 0.0001) tmpDirection.set(0, 0, -1);
-    else tmpDirection.normalize();
-
     tmpForward.set(0, 0, -1).applyAxisAngle(Y_AXIS, enemy.rig.root.rotation.y);
-    const forwardDot = tmpForward.dot(tmpDirection);
-    const withinCone = forwardDot >= ENEMY_VISION_DOT;
-    const visible = !headBlocked && distance <= ENEMY_VISION_RANGE
-      && withinCone
-      && this._lineOfSight(tmpOrigin, tmpTarget, enemy.id);
+    let visible = false;
+    if (!headBlocked) {
+      // Look for the chest, then exposed neck or head above cover. Track the
+      // selected landmark as the animal moves between perception updates.
+      const count = this.playerTargetRig ? this._giraffeTargets.length : 1;
+      for (let i = 0; i < count; i++) {
+        const point = this.playerTargetRig ? this._giraffeTargets[i] : this._playerPosition;
+        if (tmpOrigin.distanceToSquared(point) > ENEMY_VISION_RANGE ** 2) continue;
+        tmpDirection.subVectors(point, tmpOrigin).y = 0;
+        if (tmpDirection.lengthSq() < 0.0001) tmpDirection.set(0, 0, -1);
+        else tmpDirection.normalize();
+        if (tmpForward.dot(tmpDirection) < ENEMY_VISION_DOT || !this._lineOfSight(tmpOrigin, point, enemy.id)) continue;
+        enemy.visibleLandmark = i;
+        tmpTarget.copy(point);
+        visible = true;
+        break;
+      }
+    }
     enemy.canSeePlayer = visible;
 
     if (visible) {
@@ -907,7 +916,7 @@ export class EnemyDirector {
         1,
         enemy.detection + interval / DETECTION_CONFIRM_SECONDS,
       );
-      enemy.lastSeen.copy(this._playerPosition);
+      enemy.lastSeen.copy(tmpTarget);
       enemy.lastSeenTime = this.time;
       if (enemy.detection >= 1 && !enemy.alerted) {
         enemy.alerted = true;
@@ -922,7 +931,7 @@ export class EnemyDirector {
           source: this,
           enemyId: enemy.id,
           position: enemy.rig.root.position.clone(),
-          target: this._playerPosition.clone(),
+          target: enemy.lastSeen.clone(),
         });
       }
     } else {
@@ -933,7 +942,7 @@ export class EnemyDirector {
   _updateAimTracking(enemy, dt) {
     if (!enemy.alerted && enemy.state !== EnemyState.REACT) return;
     const source = enemy.canSeePlayer
-      ? this._playerPosition
+      ? (this.playerTargetRig ? this._giraffeTargets[enemy.visibleLandmark ?? 0] : this._playerPosition)
       : enemy.lastSeenTime >= enemy.lastHeardTime
         ? enemy.lastSeen
         : enemy.lastHeard;
@@ -1353,13 +1362,11 @@ export class EnemyDirector {
       : null);
     const worldDistance = hitDistance(worldHit, tmpMuzzle);
     const playerDistance = tmpMuzzle.distanceTo(this._playerPosition);
-    const playerHitDistance = playerCapsuleHitDistance(
-      tmpMuzzle,
-      tmpDirection,
-      this._playerFootPosition,
-      this._playerHeight,
-      this._playerRadius,
-    );
+    const playerHitDistance = this.playerTargetRig
+      ? (this.playerTargetRig.raycastBody(tmpMuzzle, tmpDirection, Math.min(80, worldDistance))?.distance ?? Infinity)
+      : playerCapsuleHitDistance(
+        tmpMuzzle, tmpDirection, this._playerFootPosition, this._playerHeight, this._playerRadius,
+      );
     const clearShot = !obstruction && Number.isFinite(playerHitDistance)
       && worldDistance >= playerHitDistance - 0.04;
     const damage = randomRange(enemy.rng, 8.5, 13.5) * PATROL_HANDLING[enemy.weapon.id].damage;

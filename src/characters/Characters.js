@@ -37,7 +37,8 @@ const characters = Object.freeze({
     id: 'giraffe', name: 'Giraffe', rig: 'giraffe', modelScale: giraffeScale, modelHeight: giraffeHeight,
     body: Object.freeze({
       standingHeight: giraffeHeight,
-      standingEye: 2.08 * giraffeScale,
+      // The eye socket lies below the adult's short ossicones.
+      standingEye: giraffeHeight - (.2585 - .080) * giraffeScale,
       // Knees flex and the neck folds under the market arcade lintel.
       crouchingHeight: 2.39,
       crouchingEye: 2.02,

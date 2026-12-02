@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { giraffeMuzzle, giraffeBitePoint, acquireGiraffeFaceMaterial, releaseGiraffeFaceMaterial } from '../characters/GiraffeHead.js';
 import { loft as sculptLoft } from '../characters/SafariSculpt.js';
 import { acquireLionCoatMaterial, releaseLionCoatMaterial, lionSurface } from '../characters/LionCoat.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -21,12 +22,11 @@ function oval(hex, x, y, z, rx, ry, rz, tilt = 0, roll = 0) {
   return paint(geo, hex);
 }
 
-// Elliptical cross sections running from the nose / paw towards the camera.
+// Cross sections follow the wrist back from the paw towards the camera.
 // The near end reaches below the frame when seen over the sights.
-function loft(rows, hex, decorate) {
+function loft(rows, hex) {
   const sides = 32;
   const vertices = [], indices = [];
-  const colors = [];
   const path = new THREE.CatmullRomCurve3(rows.map(([x,y,z]) => new THREE.Vector3(x,y,z)));
   const sections = new THREE.CatmullRomCurve3(rows.map(([, , ,w,h], i) => new THREE.Vector3(w,h,i)), false, 'catmullrom', .35);
   for (let i = 0; i <= 24; i++) {
@@ -36,7 +36,6 @@ function loft(rows, hex, decorate) {
     for (let j = 0; j < sides; j++) {
       const angle = Math.PI * 2 * j / sides;
       vertices.push(center.x + Math.cos(angle) * radius.x, center.y + Math.sin(angle) * radius.y, center.z);
-      if (decorate) decorate.tint(t, angle).toArray(colors, colors.length);
       if (i === 24) continue;
       const a = i * sides + j, b = i * sides + (j + 1) % sides;
       indices.push(a, b, a + sides, b, b + sides, a + sides);
@@ -46,35 +45,7 @@ function loft(rows, hex, decorate) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  if (!decorate) return paint(geo, hex);
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  return join([geo, ...decorate.marks.map(({t, angle, length, width, slant = 0, color, rim, fur = false}) => {
-    // Conform the nostril and its soft rim to the curved upper lip.
-    const pos = [], col = [], idx = [];
-    const slices = 24;
-    const rings = fur ? [[.001,.0012,color],[.48,.0012,color],[.82,.0012,color],[.98,.0012,color],[1,.0011,rim]]
-      : [[.001,.001,color],[.63,.0018,color],[.82,.0032,color],[.94,.004,rim],[1,.0018,rim]];
-    for (const [r, h, tone] of rings) {
-      const first = pos.length / 3;
-      for (let j = 0; j < slices; j++) {
-        const a = j * 2 * Math.PI / slices;
-        const boundary = fur ? 1 + .075 * Math.cos(3*a) + .057 * Math.sin(4*a + 1) : 1;
-        const u = t + Math.cos(a) * r * length * boundary;
-        const v = angle + (Math.sin(a) * width + slant * Math.cos(a)) * r * boundary;
-        const center = path.getPoint(u), radius = sections.getPoint(u);
-        pos.push(center.x + (radius.x + h) * Math.cos(v), center.y + (radius.y + h) * Math.sin(v), center.z);
-        new THREE.Color(tone).toArray(col,col.length);
-        if (!first) continue;
-        const i = first + j, k = first + (j+1)%slices;
-        idx.push(i-slices,k-slices,i,k-slices,k,i);
-      }
-    }
-    const dot = new THREE.BufferGeometry();
-    dot.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
-    dot.setAttribute('color', new THREE.Float32BufferAttribute(col,3));
-    dot.setIndex(idx); dot.computeVertexNormals();
-    return dot;
-  })]);
+  return paint(geo, hex);
 }
 
 function join(parts) {
@@ -134,122 +105,127 @@ function paw(side) {
   return geo;
 }
 
-function snout() {
-  const vanilla = new THREE.Color(0xffdfa9), coat = new THREE.Color(0xedb963);
-  const shadow = new THREE.Color(0xcb9977), tinted = new THREE.Color();
-  return join([
-    loft([[-.162,-.039,-.030,.003,.003],[-.158,-.029,-.010,.065,.044],
-      [-.165,-.021,.060,.104,.057],[-.180,-.043,.146,.113,.085],
-      [-.208,-.081,.229,.126,.107],[-.223,-.118,.300,.133,.116],
-      [-.230,-.180,.386,.14,.124],[-.235,-.260,.465,.120,.107],
-      [-.238,-.315,.512,.002,.002]], 0xffdfa9, {
-        tint(t, angle) {
-          tinted.copy(vanilla).lerp(coat, THREE.MathUtils.smoothstep(t,.35,.65));
-          return tinted.lerp(shadow, .21 * Math.max(0,-Math.sin(angle)));
-        },
-        marks: [
-          {t:.65,angle:1.35,length:.075,width:.33,slant:-.09,fur:true,color:0xc18849,rim:0xe6b45e},
-          {t:.77,angle:2.35,length:.067,width:.30,slant:.12,fur:true,color:0xc18849,rim:0xe6b45e},
-          {t:.81,angle:.42,length:.062,width:.34,slant:-.15,fur:true,color:0xc18849,rim:0xe6b45e},
-          {t:.32,angle:1.00,length:.061,width:.19,slant:-.075,color:0x5b3c34,rim:0xd6a27c},
-          {t:.32,angle:2.14,length:.061,width:.19,slant:.075,color:0x5b3c34,rim:0xd6a27c},
-        ],
-      }),
-    oval(0x9a6550,-.142,-.076,.026,.080,.022,.068,-.075,-.12),
-    oval(0xc18e6a,-.151,-.087,.052,.088,.029,.088,-.08,-.1),
-  ]);
-}
-
+// A soft section sits between the lips; its stiff outer tab ends at the
+// equipment socket. Both views share this piece and the same point of contact.
 function padShape() {
-  const leather = 0x645144, metal = 0xb29c6a;
-  return join([
-    oval(leather,.055,0,0,.069,.017,.023,0,-.08),
-    oval(0x876d51,.071,-.002,0,.010,.018,.025,0,-.08),
-    oval(0x80674f,.091,-.004,0,.009,.018,.024,0,-.08),
-    oval(0x6c4d3d,.122,-.009,0,.031,.022,.023,0,-.17),
-    oval(metal,.140,-.017,0,.013,.016,.023,0,-.17),
-  ]);
-}
-
-let shared;
-let users = 0;
-function acquire() {
-  if (!shared) {
-    shared = {
-      bite: padShape(), snout: snout(), paws: [paw(1), paw(-1)],
-      material: new THREE.MeshStandardMaterial({vertexColors: true, roughness: .76}),
-      pelt: acquireLionCoatMaterial(),
-    };
+  function strip(rows, color) {
+    const part = sculptLoft(rows.map(([x, y, h, w]) => [x, y, 0, h, w]), color,
+      { sides: 14, steps: 2, axis: [0,1,0], tangent: [1,0,0] });
+    part.deleteAttribute('uv');
+    return part;
   }
-  users++;
-  return shared;
-}
-function release() {
-  if (--users !== 0) return;
-  for (const geo of [shared.bite, shared.snout, ...shared.paws]) geo.dispose();
-  shared.material.dispose();
-  releaseLionCoatMaterial();
-  shared = null;
+  const core = strip([
+    [-.018,0,.006,.010], [-.009,0,.009,.016], [.009,0,.009,.017], [.037,0,.011,.017],
+    [.067,-.001,.012,.014], [.103,-.004,.009,.012], [.132,-.005,.011,.015], [.148,-.005,.010,.014],
+  ], 0x614a36);
+  const keeper = strip([[.084,-.003,.011,.014],[.088,-.003,.014,.016],[.095,-.003,.014,.016],
+    [.098,-.003,.011,.014]],0x937454);
+  const clasp = strip([[.130,-.005,.011,.014],[.133,-.005,.013,.017],[.145,-.005,.013,.017],
+    [.149,-.005,.010,.014]],0x887754);
+  return join([core,keeper,clasp]);
 }
 
+let padData, padUsers = 0;
 export function createBiteGrip() {
-  const data = acquire();
-  const root = new THREE.Mesh(data.bite, data.material);
+  if (!padData) padData = {
+    geometry: padShape(), material: new THREE.MeshStandardMaterial({vertexColors: true, roughness: .76}),
+  };
+  padUsers++;
+  const root = new THREE.Mesh(padData.geometry, padData.material);
   root.name = 'giraffe-bite-pad';
-  return { root, dispose() { root.removeFromParent(); release(); } };
+  return { root, dispose() {
+    root.removeFromParent();
+    if (--padUsers) return;
+    padData.geometry.dispose(); padData.material.dispose(); padData = null;
+  } };
 }
+
+let muzzleGeometry, muzzleUsers = 0;
+function createViewMouth() {
+  muzzleGeometry ??= giraffeMuzzle();
+  muzzleUsers++;
+  const lip = new THREE.Mesh(muzzleGeometry, acquireGiraffeFaceMaterial());
+  // Rotate about the same side of the upper lip as the world model. This
+  // keeps the pad clamped between the jaws while the player looks down a sight.
+  const hinge = new THREE.Group();
+  lip.position.fromArray(giraffeBitePoint).negate();
+  hinge.add(lip);
+  hinge.scale.setScalar(1.62);
+  const root = new THREE.Group(), bite = createBiteGrip();
+  root.name = 'giraffe-first-person-muzzle';
+  root.position.set(-.14,.019,.036);
+  root.add(hinge, bite.root);
+  function pose(ads) {
+    hinge.rotation.set(1.17 + .18 * ads, -.15 - .10 * ads, -.065, 'YXZ');
+  }
+  pose(0);
+  return { root, pose, dispose() {
+    root.removeFromParent();
+    bite.dispose();
+    releaseGiraffeFaceMaterial();
+    if (--muzzleUsers) return;
+    muzzleGeometry.dispose(); muzzleGeometry = null;
+  } };
+}
+
+let pawGeometry, pawUsers = 0;
 
 export function bindSafariGrips(weapon, arms) {
-  const data = acquire();
-  const paws = arms.map((arm, i) => {
-    const mesh = new THREE.Mesh(data.paws[i], data.pelt);
-    mesh.name = i === 0 ? 'right-lion-paw' : 'left-lion-paw';
-    if (i === 1) mesh.position.set(-.027, .008, .002);
-    arm.glove.parent.add(mesh);
-    return mesh;
-  });
-  const mouth = new THREE.Group();
-  mouth.name = 'giraffe-first-person-muzzle';
-  const lip = new THREE.Mesh(data.snout, data.material);
-  const pad = new THREE.Mesh(data.bite, data.material);
-  pad.position.set(-.145,.024,.040);
-  mouth.add(lip,pad);
-  weapon.add(mouth);
+  let paws, mouth;
   // Keep the original hand nodes in their rig so reload/inspection still
   // animates a paw attached to the same physical grip on each weapon.
   const humanParts = arms.flatMap(({glove, sleeve, cuff}) => [glove, sleeve, cuff]);
   const layerMasks = humanParts.map(part => part.layers.mask);
   function set(id) {
+    if (id === 'giraffe' && !mouth) {
+      mouth = createViewMouth();
+      weapon.add(mouth.root);
+    }
+    if (id === 'lion' && !paws) {
+      pawGeometry ??= [paw(1), paw(-1)];
+      pawUsers++;
+      const pelt = acquireLionCoatMaterial();
+      paws = arms.map((arm, i) => {
+        const mesh = new THREE.Mesh(pawGeometry[i], pelt);
+        mesh.name = i === 0 ? 'right-lion-paw' : 'left-lion-paw';
+        if (i === 1) mesh.position.set(-.027, .008, .002);
+        arm.glove.parent.add(mesh);
+        return mesh;
+      });
+    }
+    if (paws) for (const mesh of paws) mesh.visible = id === 'lion';
+    if (mouth) mouth.root.visible = id === 'giraffe';
     const safari = id === 'lion' || id === 'giraffe';
-    for (const mesh of paws) mesh.visible = id === 'lion';
-    mouth.visible = id === 'giraffe';
     humanParts.forEach((part, i) => { part.layers.mask = safari ? 0 : layerMasks[i]; });
   }
-  set(null);
   return {
     set,
-    pose(ads) { lip.rotation.x = .17 * ads; },
+    pose(ads) { if (mouth?.root.visible) mouth.pose(ads); },
     throwGrip(id) {
-      if (id === 'lion') {
+      if (id === 'lion' && paws) {
         const grip = paws[0].clone();
         grip.visible = true;
         grip.position.set(.055,-.035,.033);
         grip.rotation.set(-.52,.12,-.53);
         return grip;
       }
-      if (id === 'giraffe') {
-        const grip = mouth.clone(true);
+      if (id === 'giraffe' && mouth) {
+        const grip = mouth.root.clone(true);
         grip.visible = true;
-        grip.children[0].rotation.x = 0;
-        grip.position.set(0,-.012,.015);
+        grip.position.set(-.155,-.007,.014);
         return grip;
       }
       return null;
     },
     dispose() {
       set(null);
-      for (const node of [...paws,mouth]) node.removeFromParent();
-      release();
+      mouth?.dispose();
+      if (!paws) return;
+      for (const node of paws) node.removeFromParent();
+      releaseLionCoatMaterial();
+      if (--pawUsers) return;
+      for (const geometry of pawGeometry) geometry.dispose();
+      pawGeometry = null;
     },
   };
 }

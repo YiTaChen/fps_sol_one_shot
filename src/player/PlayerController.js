@@ -223,6 +223,7 @@ export class PlayerController {
     this.position = new THREE.Vector3().fromArray(this.options.spawn);
     this.previousPosition = this.position.clone();
     this.eyePosition = this.position.clone().addScaledVector(UP, this.options.standingEye);
+    this.headOffset = new THREE.Vector3();
     this.velocity = new THREE.Vector3();
     this.spawnPosition = this.position.clone();
     this.yaw = this.options.yaw;
@@ -332,6 +333,7 @@ export class PlayerController {
   }
 
   setCharacter(id) {
+    this.headOffset.set(0, 0, 0);
     this.character = characterDefinition(id);
     this.lionStance = this.character.readyBody ? new LionStance() : null;
     if (this.lionStance) this.lowReadyCapsule = { radius: this.character.body.radius, height: this.character.readyBody.crouchingHeight };
@@ -392,6 +394,7 @@ export class PlayerController {
   }
 
   reset() {
+    this.headOffset.set(0, 0, 0);
     if (this.lionStance) {
       this.lionStance.reset();
       Object.assign(this.options, this.character.body);
@@ -442,6 +445,7 @@ export class PlayerController {
   }
 
   teleport(position, yaw = this.yaw) {
+    this.headOffset.set(0, 0, 0);
     this.position.copy(position);
     this.previousPosition.copy(position);
     this.velocity.set(0, 0, 0);
@@ -554,6 +558,21 @@ export class PlayerController {
 
   syncAimCamera() {
     this._applyCameraPose(0, 1);
+  }
+
+  placeHeadEye(worldEye) {
+    // The giraffe's skull moves forwards as it folds its neck. Retract the
+    // viewpoint before a wall that only the projecting head would cross.
+    this.eyePosition.copy(this.position).addScaledVector(UP, this.eyeHeight);
+    this.headOffset.subVectors(worldEye, this.eyePosition);
+    this.headOffset.y = 0;
+    const reach = this.headOffset.length();
+    if (reach > .001) {
+      this.headOffset.divideScalar(reach);
+      const hit = this.physics.raycast(this.eyePosition, this.headOffset, reach + .09);
+      this.headOffset.multiplyScalar(hit ? Math.max(0, hit.distance - .09) : reach);
+    }
+    this.eyePosition.add(this.headOffset);
   }
 
   sampleLook() {
@@ -874,7 +893,7 @@ export class PlayerController {
     const desired = direction * this.options.leanDistance;
     if (!this.physics || typeof this.physics.raycast !== 'function') return desired;
     const eye = this.eyeHeight - 0.08;
-    RAY_ORIGIN.copy(this.position).addScaledVector(UP, eye);
+    RAY_ORIGIN.copy(this.position).addScaledVector(UP, eye).add(this.headOffset);
     RIGHT.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(direction);
     const hit = this._raycast(RAY_ORIGIN, RIGHT, this.options.leanDistance + 0.08);
     if (!hit) return desired;
@@ -1012,6 +1031,7 @@ export class PlayerController {
     RIGHT.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     LEAN_OFFSET.copy(RIGHT).multiplyScalar(this.lean);
     CAMERA_POSITION.copy(INTERPOLATED_POSITION)
+      .add(this.headOffset)
       .addScaledVector(UP, this.eyeHeight + bobY + landingY)
       .add(LEAN_OFFSET)
       .addScaledVector(RIGHT, bobX);
@@ -1035,7 +1055,7 @@ export class PlayerController {
   }
 
   _syncSnapshot() {
-    this.eyePosition.copy(this.position).addScaledVector(UP, this.eyeHeight);
+    this.eyePosition.copy(this.position).addScaledVector(UP, this.eyeHeight).add(this.headOffset);
     this.snapshot.yaw = this.yaw;
     this.snapshot.pitch = this.pitch;
     this.snapshot.health = this.health;

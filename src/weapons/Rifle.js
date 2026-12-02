@@ -660,11 +660,16 @@ export class Rifle {
     const idleX = Math.sin(this._time * 1.37) * 0.0032 * (1 - this.ads * 0.72);
     const idleY = Math.sin(this._time * 1.91 + 0.8) * 0.0026 * (1 - this.ads * 0.72);
 
+    const mouthHeld = this.character === 'giraffe';
     POSE_POSITION.copy(this.hipPosition).lerp(this.adsPosition, this.ads);
+    if (mouthHeld) POSE_POSITION.y -= .036 * (1 - this.ads);
     POSE_QUATERNION.copy(HIP_QUATERNION).slerp(ADS_QUATERNION, this.ads);
     if (this.sprint > 0.001) {
-      POSE_POSITION.lerp(SPRINT_POSITION, this.sprint);
-      POSE_QUATERNION.slerp(SPRINT_QUATERNION, this.sprint);
+      // The eyes travel with a giraffe's skull, so its rostrum and load stay
+      // in a much smaller arc than an independently swinging forearm.
+      const swing = this.sprint * (mouthHeld ? .36 : 1);
+      POSE_POSITION.lerp(SPRINT_POSITION, swing);
+      POSE_QUATERNION.slerp(SPRINT_QUATERNION, swing);
     }
 
     POSE_POSITION.x += (bobX + idleX) * motionScale;
@@ -678,7 +683,7 @@ export class Rifle {
     }
     if (this.swingElapsed !== null) {
       const progress = clamp01(this.swingElapsed / this.options.fireInterval);
-      const arc = Math.sin(progress * Math.PI) * motionScale;
+      const arc = Math.sin(progress * Math.PI) * motionScale * (mouthHeld ? .51 : 1);
       POSE_POSITION.x -= arc * 0.46;
       POSE_POSITION.y += arc * 0.15;
       POSE_EULER.set(-arc * 0.23, arc * 1.2, -arc * 0.75, 'YXZ');
@@ -688,8 +693,9 @@ export class Rifle {
       ? smoothstep((INSPECT_DURATION - this.inspectRemaining) / 0.27) * smoothstep(this.inspectRemaining / 0.33)
       : 0;
     if (presentation > 0) {
-      POSE_POSITION.lerp(INSPECT_POSITION, presentation);
-      POSE_QUATERNION.slerp(INSPECT_ROTATION, presentation);
+      const turn = presentation * (mouthHeld ? .38 : 1);
+      POSE_POSITION.lerp(INSPECT_POSITION, turn);
+      POSE_QUATERNION.slerp(INSPECT_ROTATION, turn);
     }
     if (this.character === 'lion') {
       const sheathed = 1 - THREE.MathUtils.smoothstep(this.animalReady, .12, 1);

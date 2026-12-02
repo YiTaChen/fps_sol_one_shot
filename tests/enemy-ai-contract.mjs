@@ -11,6 +11,7 @@ import {
 } from "../src/enemies/EnemyDirector.js";
 import { PhysicsWorld } from "../src/physics/PhysicsWorld.js";
 import { CHARACTER_IDS, characterDefinition, characterBody } from "../src/characters/Characters.js";
+import { createCharacterRig } from "../src/enemies/CharacterRig.js";
 
 const STEP = 1 / 60;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -272,7 +273,71 @@ function checkCharacterCast(director, physics) {
     "reinforcements should draw from the same shuffled cast");
 }
 
+function checkGiraffeExposure() {
+  const { director, player, physics, state, events } = createHarness();
+  const rig = createCharacterRig(-1, 0, director.sharedAssets, "vesper", "giraffe");
+  try {
+    director.reset(31, { totalCount: 5, activeLimit: 5, appearanceSeed: 71 });
+    for (const enemy of director.enemies) enemy.rig.root.position.set(35 + enemy.id, 0, 30);
+    const shooter = director.enemies.find(enemy => enemy.characterId === "human");
+    shooter.rig.root.position.set(-8, .015, 0);
+    shooter.rig.root.rotation.y = -Math.PI / 2;
+    shooter.rig.animate(STEP);
+    shooter.rng = { next: () => 0 };
+    state.characterId = "giraffe";
+    director.playerTargetRig = rig;
+    rig.setGround(.015);
+    rig.root.visible = false; // First-person rendering hides only the mesh.
+    player.position.copy(rig.root.position);
+    const points = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    function pose(fold) {
+      rig.animate(STEP, 0, 0, false, 0, false, { crouchBlend: fold });
+      rig.sampleBodyTargets(points);
+      player.eyePosition.copy(points[2]);
+      director._resolvePlayer();
+      const trunk = rig.bodyRoot.getObjectByName("giraffe-coat");
+      rig.root.updateWorldMatrix(true, true);
+      const ray = new THREE.Raycaster(points[1].clone().add(new THREE.Vector3(-5, 0, 0)), new THREE.Vector3(1, 0, 0));
+      const canonical = [];
+      THREE.SkinnedMesh.prototype.raycast.call(trunk, ray, canonical);
+      const actual = ray.intersectObject(trunk, false)[0];
+      assert(canonical.length && actual && Math.abs(actual.distance - Math.min(...canonical.map(h => h.distance))) < 1e-5,
+        "the fast neck picker must follow the current rendered skin");
+    }
+    pose(0);
+    assert(points[0].y < points[1].y && points[1].y < points[2].y);
+    const observer = shooter.rig.root.position.clone();
+    observer.y += shooter.eyeHeight;
+    // Place the wall between the observer's rays to the neck and head.
+    const wallX = -2;
+    const sightHeight = point => THREE.MathUtils.lerp(observer.y, point.y, (wallX - observer.x) / (point.x - observer.x));
+    const top = (sightHeight(points[1]) + sightHeight(points[2])) / 2;
+    const wall = physics.addStatic({ id: "giraffe-cover", min: [wallX, 0, -5], max: [wallX + .04, top, 5] });
+    director._updatePerception(shooter, .2);
+    assert(shooter.canSeePlayer && shooter.visibleLandmark === 2, "the head visible over cover went undetected");
+    const shots = [];
+    const off = events.on("projectile:spawn", shot => shots.push(shot.clearShot));
+    const fireAt = p => { shooter.aimPoint.copy(p); director._fire(shooter); };
+    fireAt(points[0]);
+    fireAt(points[2]);
+    assert.deepEqual(shots, [false, true], "cover must stop chest hits while the exposed head remains vulnerable");
+    pose(1);
+    director._updatePerception(shooter, .2);
+    assert(!shooter.canSeePlayer, "folded giraffe remained visible through a wall");
+    physics.staticColliders.splice(physics.staticColliders.indexOf(wall), 1);
+    pose(0);
+    for (const p of points) fireAt(p);
+    fireAt(rig.root.position.clone().add(new THREE.Vector3(0, .23, 0)));
+    assert.deepEqual(shots.slice(2), [true, true, true, false], "shots must follow the chest, neck, head and gap between legs");
+    off();
+  } finally {
+    rig.dispose();
+    director.dispose();
+  }
+}
+
 export function runEnemyAiContract() {
+  checkGiraffeExposure();
   const harness = createHarness();
   const { director, events, player } = harness;
   const enemy = director.enemies[0];

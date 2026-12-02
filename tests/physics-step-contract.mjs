@@ -245,6 +245,12 @@ export function runPhysicsStepContract() {
     const body = characterBody('giraffe');
     controller.setCharacter('giraffe');
     controller.teleport(new THREE.Vector3(-2, .003, 0));
+    const eye = new THREE.Vector3(.5, body.standingEye, 0);
+    controller.placeHeadEye(eye);
+    assert(controller.eyePosition.x < -.05 && controller.eyePosition.x > -.16,
+      'the projecting eye must stay on the near side of the market lintel');
+    controller.placeHeadEye(eye.set(-1, body.standingEye, 0));
+    assert(Math.abs(controller.eyePosition.x + 1) < .001, 'the unobstructed camera must reach the skull');
     const tick = (count) => {
       for (let i = 0; i < count; i++) controller.fixedUpdate(1 / 60);
     };
@@ -299,7 +305,38 @@ export function runPhysicsStepContract() {
     near(controller.snapshot.speed, runSpeed);
     controller.dispose();
   }
-  return { checks: 14, maxStepHeight: CAPSULE.maxStepHeight };
+  {
+    const world = new PhysicsWorld();
+    for (let i = 0; i < 32; i++) addBox(world, `remote-${i}`, [10 + i, 0, 0], [11 + i, 2, 1]);
+    addBox(world, 'far-wall', [1, 0, 7], [3, 4, 8]);
+    addBox(world, 'shutter', [1, 0, 3], [3, 4, 4]);
+    addBox(world, 'second-face', [1, 0, 3], [3, 4, 4]);
+    const direction = new THREE.Vector3(0, 0, 1);
+    const cast = (x, y, z, limit = 12) => world.raycast(new THREE.Vector3(x, y, z), direction, limit);
+    // Walk a ray along the maximum X face and the top edge, then start inside.
+    for (const [x, y] of [[1, 2], [3, 2], [3, 4]]) {
+      const hit = cast(x, y, 0, 3);
+      assert.equal(hit?.collider.id, 'shutter');
+      near(hit.distance, 3);
+      assert.deepEqual(hit.normal.toArray(), [0, 0, -1]);
+      assert.equal(cast(x, y, 0, 2.99), null);
+      near(cast(x, y, 3.5).distance, .5);
+    }
+    assert.equal(cast(3.0001, 2, 0), null);
+    const shutterIndex = world.staticColliders.findIndex(record => record.id === 'shutter');
+    const [shutter] = world.staticColliders.splice(shutterIndex, 1);
+    // Remove and append before the next query. Length is unchanged; tie order moved.
+    world.staticColliders.push(shutter);
+    assert.equal(cast(2, 2, 0).collider.id, 'second-face');
+    const bounds = new THREE.Box3(new THREE.Vector3(1, 0, 1), new THREE.Vector3(3, 4, 2));
+    world.registerDynamic('closer', { box: bounds });
+    assert.equal(cast(2, 2, 0).id, 'closer');
+    const obscured = world.raycast(new THREE.Vector3(2, 2, 0), direction, 12, 0xffffffff, 'closer');
+    assert.equal(obscured.collider.id, 'second-face');
+    world.clear();
+    assert.equal(cast(2, 2, 0), null);
+  }
+  return { checks: 15, maxStepHeight: CAPSULE.maxStepHeight };
 }
 
 const invokedDirectly =

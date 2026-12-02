@@ -13,6 +13,37 @@ const _stepPosition = new THREE.Vector3();
 
 const COLLISION_EPSILON = 1e-6;
 const DEFAULT_COLLISION_SKIN = 0.0025;
+const BOX_AXES = ["x", "y", "z"];
+const LEAF_SIZE = 6;
+
+// Split static boxes once, in spatial order. Keep their source indices so a
+// pair of coplanar faces still resolves to the first registered collider.
+function buildBoxTree(records, indices) {
+  const bounds = new THREE.Box3();
+  for (const index of indices) bounds.union(records[index].box);
+  if (indices.length <= LEAF_SIZE) return { bounds, indices };
+  const size = bounds.getSize(new THREE.Vector3());
+  const axis = size.x >= size.z && size.x >= size.y ? 'x' : size.z >= size.y ? 'z' : 'y';
+  indices.sort((a, b) => {
+    const left = records[a].box, right = records[b].box;
+    return (left.min[axis] + left.max[axis]) - (right.min[axis] + right.max[axis]);
+  });
+  const mid = indices.length >> 1;
+  return { bounds, left: buildBoxTree(records, indices.slice(0, mid)),
+    right: buildBoxTree(records, indices.slice(mid)) };
+}
+
+function collectRayCandidates(node, ray, segment, candidates) {
+  if ((segment && !segment.intersectsBox(node.bounds)) || !ray.intersectsBox(node.bounds)) return;
+  if (node.indices) {
+    for (const index of node.indices) candidates.push(index);
+  } else {
+    collectRayCandidates(node.left, ray, segment, candidates);
+    collectRayCandidates(node.right, ray, segment, candidates);
+  }
+}
+
+const byIndex = (a, b) => a - b;
 
 function rampHeightAt(collider, point) {
   const axis = collider.rampAxis === "x" ? "x" : "z";
@@ -65,7 +96,13 @@ function rayBox(origin, direction, box, maxDistance) {
   let tMax = Infinity;
   let hitAxis = "x";
   let hitSign = 0;
-  for (const axis of ["x", "y", "z"]) {
+  for (const axis of BOX_AXES) {
+    if (direction[axis] === 0) {
+      // A ray running along a face belongs to its closed slab. Multiplying
+      // its zero offset by Infinity would poison the nearest distance.
+      if (origin[axis] < box.min[axis] || origin[axis] > box.max[axis]) return null;
+      continue;
+    }
     let t1 = (box.min[axis] - origin[axis]) * _invDirection[axis];
     let t2 = (box.max[axis] - origin[axis]) * _invDirection[axis];
     let sign = -Math.sign(direction[axis]) || -1;
@@ -123,7 +160,25 @@ function capsuleClearOfBoxes(position, capsule, colliders) {
 
 export class PhysicsWorld {
   constructor() {
-    this.staticColliders = [];
+    this._staticRecords = [];
+    this._rayTree = null;
+    this._rayCandidates = [];
+    this._rampIndices = [];
+    this._queryRay = new THREE.Ray();
+    this._querySegment = new THREE.Box3();
+    // The world opens and closes shutters by splicing/pushing this public
+    // array. Keep those edits observable and iterate the backing array in
+    // the movement and ray loops, where proxy reads would be expensive.
+    this.staticColliders = new Proxy(this._staticRecords, {
+      set: (records, key, value) => {
+        this._rayTree = null;
+        return Reflect.set(records, key, value);
+      },
+      deleteProperty: (records, key) => {
+        this._rayTree = null;
+        return Reflect.deleteProperty(records, key);
+      },
+    });
     this.coverPoints = [];
     this.dynamicTargets = new Map();
     this.bounds = new THREE.Box3(
@@ -202,7 +257,7 @@ export class PhysicsWorld {
 
       resultPosition[axis] += axisMovement;
       let capsuleBox = buildCapsuleBox(resultPosition, capsule);
-      for (const collider of this.staticColliders) {
+      for (const collider of this._staticRecords) {
         if (collider.kind === "ramp") continue;
         if (!overlapsStrict(capsuleBox, collider.box)) continue;
 
@@ -214,7 +269,7 @@ export class PhysicsWorld {
         ) {
           _stepPosition.copy(resultPosition);
           _stepPosition.y = collider.max.y + skin;
-          if (capsuleClearOfBoxes(_stepPosition, capsule, this.staticColliders)) {
+          if (capsuleClearOfBoxes(_stepPosition, capsule, this._staticRecords)) {
             resultPosition.copy(_stepPosition);
             capsuleBox = buildCapsuleBox(resultPosition, capsule);
             grounded = true;
@@ -252,7 +307,7 @@ export class PhysicsWorld {
 
       if (verticalMovement < 0) {
         let landingY = Number.NEGATIVE_INFINITY;
-        for (const collider of this.staticColliders) {
+        for (const collider of this._staticRecords) {
           if (collider.kind === "ramp") continue;
           if (!overlapsHorizontal(horizontalBox, collider.box)) continue;
           const surfaceY = collider.max.y;
@@ -275,7 +330,7 @@ export class PhysicsWorld {
         const beforeTop = beforeY + height;
         const afterTop = afterY + height;
         let ceilingY = Number.POSITIVE_INFINITY;
-        for (const collider of this.staticColliders) {
+        for (const collider of this._staticRecords) {
           if (collider.kind === "ramp") continue;
           if (!overlapsHorizontal(horizontalBox, collider.box)) continue;
           const surfaceY = collider.min.y;
@@ -303,7 +358,7 @@ export class PhysicsWorld {
     // Ramps use a continuous procedural height plane rather than stacked box
     // steps. A conservative foot probe snaps only grounded/downward movement,
     // leaving jumps and mantle arcs unaffected.
-    for (const collider of this.staticColliders) {
+    for (const collider of this._staticRecords) {
       if (collider.kind !== "ramp") continue;
       const axis = collider.rampAxis === "x" ? "x" : "z";
       const otherAxis = axis === "x" ? "z" : "x";
@@ -355,13 +410,45 @@ export class PhysicsWorld {
 
   capsuleClear(position, capsule = {}) {
     const capsuleBox = buildCapsuleBox(position, capsule);
-    return !this.staticColliders.some((collider) =>
+    return !this._staticRecords.some((collider) =>
       collider.kind !== "ramp" && overlapsStrict(capsuleBox, collider.box));
+  }
+
+  _staticRayCandidates(origin, direction, maxDistance) {
+    const records = this._staticRecords;
+    if (records.length < 24) return null;
+    if (!this._rayTree) {
+      const boxes = [];
+      this._rampIndices.length = 0;
+      for (let i = 0; i < records.length; i++) {
+        // Ramps allow a small edge tolerance and an independent slope height.
+        (records[i].kind === 'ramp' ? this._rampIndices : boxes).push(i);
+      }
+      this._rayTree = buildBoxTree(records, boxes);
+    }
+    const ray = this._queryRay.set(origin, direction);
+    const segment = Number.isFinite(maxDistance) ? this._querySegment : null;
+    if (segment) {
+      segment.min.copy(origin);
+      segment.max.copy(origin);
+      segment.expandByPoint(ray.at(maxDistance, _rayPoint));
+      // Include a hit exactly at maxDistance despite rounding in its endpoint.
+      segment.expandByScalar(1e-8);
+    }
+    const candidates = this._rayCandidates;
+    candidates.length = 0;
+    for (const index of this._rampIndices) candidates.push(index);
+    if (!this._rayTree.bounds.isEmpty()) collectRayCandidates(this._rayTree, ray, segment, candidates);
+    return candidates.sort(byIndex);
   }
 
   raycast(origin, direction, maxDistance = 100, mask = 0xffffffff, ignoreDynamicId) {
     let closest = null;
-    for (const collider of this.staticColliders) {
+    const candidates = this._staticRayCandidates(origin, direction, maxDistance);
+    const records = this._staticRecords;
+    const count = candidates ? candidates.length : records.length;
+    for (let i = 0; i < count; i++) {
+      const collider = records[candidates ? candidates[i] : i];
       if ((collider.mask & mask) === 0) continue;
       const hit = collider.kind === "ramp"
         ? rayRamp(origin, direction, collider, maxDistance)

@@ -1,0 +1,95 @@
+{
+  "scene": "Ash Market, moving combat with seven NPCs",
+  "player": "giraffe",
+  "seed": 20364035,
+  "appearanceSeed": 7843,
+  "viewport": [
+    1280,
+    720
+  ],
+  "preset": "high",
+  "gpu": "ANGLE (AMD, ANGLE Metal Renderer: AMD Radeon Pro 560X, Unspecified Version)",
+  "browser": "Chrome, WebGL2, device scale factor 1, frame limit disabled",
+  "method": "Two runs per revision in old, new, new, old order. Each run uses a fresh browser, 120 warmup frames, then a fresh deployment and 600 measured frames while moving, firing and reloading.",
+  "previousCommit": "2f6463495a0b0ded89f172db359a2d6b7f552c32",
+  "headTriangles": {
+    "near": 23296,
+    "far": 5972
+  },
+  "samples": [
+    {
+      "version": "old",
+      "entry": "/assets/index-DY_xebly.js",
+      "frames": 600,
+      "shots": 60,
+      "medianFps": 39.06,
+      "medianFrameMs": 25.6,
+      "p95FrameMs": 101.4
+    },
+    {
+      "version": "new",
+      "entry": "/assets/index-N2xtSxyQ.js",
+      "frames": 600,
+      "shots": 60,
+      "medianFps": 49.26,
+      "medianFrameMs": 20.3,
+      "p95FrameMs": 81.6
+    },
+    {
+      "version": "new",
+      "entry": "/assets/index-N2xtSxyQ.js",
+      "frames": 600,
+      "shots": 60,
+      "medianFps": 21.37,
+      "medianFrameMs": 46.8,
+      "p95FrameMs": 144.7
+    },
+    {
+      "version": "old",
+      "entry": "/assets/index-DY_xebly.js",
+      "frames": 600,
+      "shots": 60,
+      "medianFps": 18.18,
+      "medianFrameMs": 55,
+      "p95FrameMs": 144.2
+    }
+  ],
+  "standingBroadside": {
+    "method": "Horizontal parallel rays at 6 cm spacing, orthogonal to the standing animal. Counted visible body surface only. The operator uses its standard capsule, calculated analytically.",
+    "giraffeSquareMetres": 2.491,
+    "operatorSquareMetres": 1.229,
+    "ratio": 2.027
+  },
+  "staticRayQuery": {
+    "colliders": 556,
+    "dynamicTargets": 10,
+    "raysPerRun": 12000,
+    "runsPerVersion": 5,
+    "oldMedianMs": 4432.34,
+    "newMedianMs": 340.01,
+    "validation": "20,000 random rays agree with the previous build. The 172 differences among 6,672 deliberately boundary-aligned rays match a brute-force geometric reference; the previous build had returned non-finite distances in 122 of these cases."
+  },
+  "conditions": "Other applications were using the same machine and GPU during measurement. The four runs show substantial frame-time variation; absolute frame rates depend on concurrent load.",
+  "interleavedHigh": {
+    "method": "Old and new releases both continuously play the same 600 fixed steps. One browser alternates the foreground version after each 60-frame block, reversing the order every block pair. The inactive game performs no draws. Each version gets 120 warm-up frames before the match. Frame deltas exclude tab switches.",
+    "old": {
+      "frames": 600,
+      "medianFps": 13.42,
+      "medianFrameMs": 74.5,
+      "p95FrameMs": 174
+    },
+    "new": {
+      "frames": 600,
+      "medianFps": 20.12,
+      "medianFrameMs": 49.7,
+      "p95FrameMs": 146.7
+    }
+  },
+  "defaultMedium": {
+    "frames": 600,
+    "shots": 60,
+    "medianFps": 21.05,
+    "medianFrameMs": 47.5,
+    "p95FrameMs": 171.9
+  }
+}

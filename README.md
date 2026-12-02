@@ -40,8 +40,14 @@ before deploying, opening the armory, or entering practice. The browser
 remembers your choice. Patrols draw from all five characters when you deploy.
 Retrying an operation keeps its cast.
 
-- **Giraffe** carries weapons in its mouth and walks and fires on all four hooves.
-  Standing at 3.78 m, it is twice as tall as a human patrol officer. Crouch to lower its head.
+- **Giraffe** walks on four hooves with the equipped weapon held at the side of its mouth.
+  Its standing height is 3.78 m, twice the human officer’s 1.89 m. The camera follows
+  the head, with a standing eye height of 3.50 m. You can see and fire over street
+  barriers, but enemies can spot and hit an exposed head or neck while the chest is
+  in cover. Crouching folds the neck and lowers the eyes to 2.02 m. Shots through
+  the gap between the legs pass through.
+  [Compare the old and new giraffe](artifacts/demo/giraffe-redesign.webp) or
+  [watch its stride and mouth-held rifle in motion](artifacts/demo/giraffe-walk.webp).
 - **Lion** is modeled on an adult African male, with a tawny coat and a dark chest mane.
   It runs fastest on all fours. Click fire to rise onto its hind legs,
   draw its weapon and shoot. A quick tap fires once. It walks slowly while armed,
@@ -335,6 +341,11 @@ The lion shares its coat and mane textures across the patrol. Its head uses
 24,256 triangles up close and 6,656 at a distance. Looking through a scope
 restores fine detail according to the lion's apparent size. Both levels use
 the same hit surface. [Seven-NPC frame-time measurements](artifacts/performance/realistic-lion.json).
+
+The giraffe shares a short-fur coat atlas and a separate face texture across the
+player and patrols. Distant heads use fewer triangles, and the game reuses posed
+skin vertices when several shots cross the same animated surface.
+[Seven-NPC giraffe frame-time measurements](artifacts/performance/realistic-giraffe.json).
 
 The street uses a district-wide wear map for pavement repairs, wheel paths
 and gutter sediment. Static relay consoles share their chassis and status

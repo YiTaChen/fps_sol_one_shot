@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { attachSkinnedSurfacePicker } from './SkinnedSurfacePicker.js';
 
 const normalMatrix = new THREE.Matrix3();
 const raycaster = new THREE.Raycaster();
@@ -57,6 +58,7 @@ export function createAnimalRigBase({ id, assets, definition, model, mount, hitR
   const surfaces = [];
   bodyRoot.traverse((part) => {
     if (!part.isMesh) return;
+    if (definition.id === 'giraffe' && part.isSkinnedMesh) attachSkinnedSurfacePicker(part);
     surfaces.push(part);
     if (id >= 0) Object.assign(part.userData, { enemyId: id, enemyHitbox: true });
   });
@@ -148,6 +150,11 @@ export function createAnimalRigBase({ id, assets, definition, model, mount, hitR
     },
     muzzleWorld(out = new THREE.Vector3()) { return (weapon?.muzzle ?? rifle).getWorldPosition(out); },
     eyeWorld(out) { return model.eyeAnchor.getWorldPosition(out); },
+    sampleBodyTargets(points) {
+      model.torsoAnchor.getWorldPosition(points[0]);
+      model.neckAnchor.getWorldPosition(points[1]);
+      model.eyeAnchor.getWorldPosition(points[2]);
+    },
     heldPosition(out = new THREE.Vector3()) { return (weapon?.root ?? rifle).getWorldPosition(out); },
     forward(out = new THREE.Vector3()) { return rifle.getWorldDirection(out).negate(); },
     raycastBody(origin, direction, distance) {

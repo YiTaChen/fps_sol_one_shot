@@ -3,7 +3,9 @@ import {
   acquireLionCoatMaterial, releaseLionCoatMaterial, acquireLionFringeMaterial,
   releaseLionFringeMaterial, createLionFaceMaterial,
 } from './LionCoat.js';
+import { giraffeHead, giraffeBitePoint, acquireGiraffeFaceMaterial, releaseGiraffeFaceMaterial, preloadGiraffeFace } from './GiraffeHead.js';
 import { characterDefinition } from './Characters.js';
+import { giraffeNeckBase, giraffeUpperNeck, giraffePoll } from './GiraffeBody.js';
 import { flexLionHips } from './LionBody.js';
 import { lionHead } from './LionHead.js';
 import { sculptSpecies } from './SafariSpecies.js';
@@ -14,7 +16,7 @@ const lerp = THREE.MathUtils.lerp;
 const coatURL = new URL('./art/giraffe-coat.webp', import.meta.url).href;
 let decodedCoat, loadingCoat;
 
-export function preloadSafariCoat() {
+function loadGiraffeCoat() {
   if (typeof Image === 'undefined') return Promise.resolve(null);
   if (!loadingCoat) {
     const image = new Image();
@@ -31,14 +33,18 @@ export function preloadSafariCoat() {
   return loadingCoat;
 }
 
-// Start the small coat texture alongside the main-menu assets.
+export function preloadSafariCoat() {
+  return Promise.all([loadGiraffeCoat(), preloadGiraffeFace()]);
+}
+
+// Start the coat textures alongside the main-menu assets.
 preloadSafariCoat();
 
 function resourceFor(cache, id, owners) {
   let shared = cache.get(id);
   if (shared) return shared;
   const material = id === 'lion' ? acquireLionCoatMaterial()
-    : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74 });
+    : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94 });
   shared = { id, geometry: sculptSpecies(id), material, instances: owners, released: false };
   if (id === 'lion') {
     shared.headMaterials = [material, acquireLionFringeMaterial(), createLionFaceMaterial(shared)];
@@ -46,18 +52,21 @@ function resourceFor(cache, id, owners) {
   }
   cache.set(id, shared);
   if (id === 'giraffe') {
+    shared.headMaterials = acquireGiraffeFaceMaterial();
+    shared.distantHead = giraffeHead(true);
     const install = (image) => {
       if (!image || shared.released) return;
       const texture = new THREE.Texture(image);
       texture.name = 'giraffe-coat';
       texture.flipY = false;
       texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 4;
       texture.needsUpdate = true;
       material.map = texture;
       material.needsUpdate = true;
     };
     if (decodedCoat) install(decodedCoat);
-    else preloadSafariCoat().then(install);
+    else loadGiraffeCoat().then(install);
   }
   return shared;
 }
@@ -65,16 +74,17 @@ function resourceFor(cache, id, owners) {
 function release(shared) {
   if (--shared.instances) return;
   shared.released = true;
-  const { torso, neck, tail, head, front, hind } = shared.geometry;
-  for (const geo of [torso, neck, tail, head, front.skin, front.foot, hind.skin, hind.foot]) geo?.dispose();
+  const { torso, tail, head, front, hind } = shared.geometry;
+  for (const geo of [torso, tail, head, front.skin, front.opposite, front.foot, hind.skin, hind.opposite, hind.foot]) geo?.dispose();
+  shared.distantHead.dispose();
   if (shared.id === 'lion') {
-    shared.distantHead.dispose();
     const face = shared.headMaterials[2];
     face.map?.dispose();
     face.dispose();
     releaseLionFringeMaterial();
     releaseLionCoatMaterial();
   } else {
+    releaseGiraffeFaceMaterial();
     shared.material.map?.dispose();
     shared.material.dispose();
   }
@@ -97,8 +107,8 @@ export function createSafariSharedAssets() {
   };
 }
 
-function joint(parent, name, x = 0, y = 0, z = 0) {
-  const group = new THREE.Group();
+function joint(parent, name, x = 0, y = 0, z = 0, Node = THREE.Group) {
+  const group = new Node();
   group.name = name;
   group.position.set(x, y, z);
   parent.add(group);
@@ -122,7 +132,7 @@ export function createSafariModel(id, assets) {
   shared.instances++;
   const root = new THREE.Group();
   root.name = id;
-  const chest = joint(root, id + '-pelvis');
+  const chest = joint(root, id + '-pelvis', 0, 0, 0, lion ? THREE.Group : THREE.Bone);
   function part(parent, name, geometry, hitZone, material = shared.material) {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = name;
@@ -131,27 +141,42 @@ export function createSafariModel(id, assets) {
     parent.add(mesh);
     return mesh;
   }
-  const trunk = part(chest, id + '-coat', geo.torso, 'torso');
-  const neck = lion ? chest : joint(chest, 'giraffe-neck-base', 0, 0.085, -0.463);
-  if (!lion) part(neck, 'spotted-neck-and-kerchief', geo.neck, 'torso');
-  const head = lion ? joint(chest, 'lion-head', 0, 0.195, -0.90) : joint(neck, 'giraffe-head', 0, 0.915, -0.18);
-  const face = part(head, lion ? 'face-and-mane' : 'face-ears-and-ossicones', geo.head, 'head', shared.headMaterials);
+  const neck = lion ? chest : joint(chest, 'giraffe-neck-base', ...giraffeNeckBase, THREE.Bone);
+  const throat = lion ? chest : joint(neck, 'giraffe-upper-neck', 0,
+    giraffeUpperNeck[1] - giraffeNeckBase[1], giraffeUpperNeck[2] - giraffeNeckBase[2], THREE.Bone);
+  let trunk;
   if (lion) {
-    // Distance only changes drawing detail. A shot at the same spot always
-    // picks the same surface, including when the player uses a scope.
-    face.raycast = function (raycaster, hits) {
-      const drawn = this.geometry;
-      this.geometry = geo.head;
-      try {
-        THREE.Mesh.prototype.raycast.call(this, raycaster, hits);
-      } finally {
-        this.geometry = drawn;
-      }
-    };
+    trunk = part(chest, 'lion-coat', geo.torso, 'torso');
+  } else {
+    trunk = new LimbSkin(geo.torso, shared.material);
+    trunk.name = 'giraffe-coat';
+    trunk.userData.hitZone = 'torso';
+    trunk.castShadow = trunk.receiveShadow = true;
+    root.add(trunk);
+    root.updateWorldMatrix(true, true);
+    trunk.bind(new THREE.Skeleton([chest, neck, throat]), new THREE.Matrix4());
+    // Includes the neck fully extended and folded forward under low cover.
+    trunk.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.20, -.42), 1.82);
   }
-  const eyeAnchor = joint(head, 'eye-line', 0, lion ? 0.06 : 0.08, lion ? -0.172 : -0.135);
-  const jawSocket = joint(head, 'jaw-socket', lion ? 0.087 : 0.122, lion ? -0.055 : -0.087, lion ? -0.223 : -0.242);
-  const tail = joint(chest, 'tail-root', 0, lion ? 0.125 : 0.056, lion ? 0.364 : 0.264);
+  const head = lion ? joint(chest, 'lion-head', 0, 0.195, -0.90)
+    : joint(throat, 'giraffe-head', 0, giraffePoll[1] - giraffeUpperNeck[1], giraffePoll[2] - giraffeUpperNeck[2]);
+  const torsoAnchor = lion ? null : joint(chest, 'giraffe-upper-chest', 0, .092, -.265);
+  const neckAnchor = lion ? null : joint(neck, 'giraffe-mid-neck', 0, .296, -.137);
+  const face = part(head, lion ? 'face-and-mane' : 'face-ears-and-ossicones', geo.head, 'head', shared.headMaterials);
+  // Distance only changes drawing detail. A shot at the same spot always
+  // picks the same surface, including when the player uses a scope.
+  face.raycast = function (raycaster, hits) {
+    const drawn = this.geometry;
+    this.geometry = geo.head;
+    try {
+      THREE.Mesh.prototype.raycast.call(this, raycaster, hits);
+    } finally {
+      this.geometry = drawn;
+    }
+  };
+  const eyeAnchor = joint(head, 'eye-line', 0, lion ? 0.06 : 0.08, lion ? -0.172 : -0.042);
+  const jawSocket = joint(head, 'jaw-socket', ...(lion ? [.087,-.055,-.223] : giraffeBitePoint));
+  const tail = joint(chest, 'tail-root', 0, lion ? 0.125 : 0.086, lion ? 0.364 : 0.438);
   const tailHome = tail.position.clone();
   part(tail, 'tail-and-tuft', geo.tail, 'torso');
 
@@ -163,8 +188,8 @@ export function createSafariModel(id, assets) {
       const zone = front && lion ? 'arm' : 'leg';
       const anchor = lion
         ? new THREE.Vector3(side * (front ? 0.146 : 0.120), front ? 0.115 : 0.076, front ? -0.625 : 0.209)
-        : new THREE.Vector3(side * (front ? 0.141 : 0.139), front ? -0.091 : -0.092, front ? -0.432 : 0.127);
-      const limb = new LimbSkin(type.skin, shared.material);
+        : new THREE.Vector3(side * (front ? 0.127 : 0.122), front ? 0.005 : -0.014, front ? -0.345 : 0.262);
+      const limb = new LimbSkin(side > 0 && type.opposite ? type.opposite : type.skin, shared.material);
       limb.name = name + '-leg';
       limb.userData.hitZone = zone;
       limb.castShadow = limb.receiveShadow = true;
@@ -223,7 +248,9 @@ export function createSafariModel(id, assets) {
     // resting on equipment has its wrist behind it, off the sightline.
     let endpoint = target;
     if (leg.pastern) {
-      const inclination = front ? lerp(.18, 1.73, gripping ? upright : 0) : lerp(.43, .31, upright);
+      const inclination = lion
+        ? (front ? lerp(.18, 1.73, gripping ? upright : 0) : lerp(.43, .31, upright))
+        : (front ? .11 : .32) + .35 * THREE.MathUtils.smoothstep(target.y, .05, .21);
       hock.set(0, Math.cos(inclination), Math.sin(inclination))
         .multiplyScalar(type.pasternLength).add(target);
       endpoint = hock;
@@ -262,6 +289,7 @@ export function createSafariModel(id, assets) {
     stand = 0,
     crouch = 0,
     pitch = 0,
+    yaw = 0,
     recoil = 0,
     forward = 1,
     strafe = 0,
@@ -276,10 +304,10 @@ export function createSafariModel(id, assets) {
       travelSide = strafe / magnitude;
     const step = Math.sin(phase),
       bob = (1 - Math.cos(2 * phase)) * 0.5 * motion;
-    const hipZ = lion ? lerp(0.26, 0.126, upright) : 0.23;
+    const hipZ = lion ? lerp(0.26, 0.126, upright) : .13;
     const torsoPitch = lion
       ? (1.07 - 0.225 * crouched) * upright + 0.050 * step * motion * (1 - upright)
-      : 0.012 * step * motion;
+      : 0.010 * step * motion;
     chest.rotation.set(
       torsoPitch + 0.045 * hit,
       0,
@@ -288,21 +316,27 @@ export function createSafariModel(id, assets) {
     chest.position.set(0, 0, hipZ);
     // With the neck folded under a lintel, keep the crown tucked as the
     // mouth-held weapon pivots to aim. The standing neck can nod freely.
-    const look = THREE.MathUtils.clamp(pitch, -0.75, 0.7) * (lion ? 0.32 : lerp(0.39, 0.17, crouched));
-    if (!lion) neck.rotation.x = -0.92 * crouched + look * 0.22 + 0.022 * step * motion;
-    const parentPitch = lion ? torsoPitch : torsoPitch + neck.rotation.x;
-    const headTilt = lion ? -0.1 * upright + (0.09 + 0.14 * upright) * crouched : 0.28 * crouched;
-    head.rotation.set(
-      -parentPitch + headTilt + look - 0.037 * recoil + 0.012 * step * motion,
-      0.015 * step * motion,
-      (lion ? 0.012 : 0.016) * step * motion,
-    );
+    const look = THREE.MathUtils.clamp(pitch, -.75, .7);
+    if (lion) {
+      head.rotation.set(-torsoPitch - .1 * upright + (.09 + .14 * upright) * crouched + look * .32
+        - .037 * recoil + .012 * step * motion, .015 * step * motion, .012 * step * motion);
+    } else {
+      // Counter-swing the poll during the lateral walk. At aim, turn the
+      // neck in two stages; the jaw and equipment share the final head pose.
+      const turn = THREE.MathUtils.clamp(yaw, -.57, .57);
+      const low = crouched;
+      neck.rotation.set(-.80*low + look*(-.052+.017*low) + .020*step*motion, turn*.22, -.012*step*motion, 'YXZ');
+      throat.rotation.set(-.50*low + look*(.108-.048*low) - .027*step*motion, turn*.37, .006*step*motion, 'YXZ');
+      const pollPitch = .12*low + look*(.80-.42*low) - .033*recoil - .019*step*motion;
+      head.rotation.set(pollPitch-torsoPitch-neck.rotation.x-throat.rotation.x, turn*.41, -.008*step*motion, 'YXZ');
+    }
     // Match the authored camera eye line while knees compress and neck pivots.
     const eye = lion
       ? lerp(lerp(0.9, 0.74, crouched), lerp(1.47, 1.03, crouched), upright)
       : lerp(definition.body.standingEye, definition.body.crouchingEye, crouched) / definition.modelScale;
     modelEye.copy(eyeAnchor.position).applyQuaternion(head.quaternion).add(head.position);
-    if (!lion) modelEye.applyQuaternion(neck.quaternion).add(neck.position);
+    if (!lion) modelEye.applyQuaternion(throat.quaternion).add(throat.position)
+      .applyQuaternion(neck.quaternion).add(neck.position);
     modelEye.applyQuaternion(chest.quaternion);
     chest.position.y = eye - modelEye.y + bob * (lion ? 0.033 : lerp(0.019, 0.008, crouched));
     if (lion) {
@@ -329,10 +363,15 @@ export function createSafariModel(id, assets) {
       const gaitPhase = lion ? phase + lerp(offset, side > 0 ? Math.PI : 0, upright) : phase + offset;
       const swing = Math.sin(gaitPhase),
         advance = Math.cos(gaitPhase);
-      const stanceZ = lion ? (front ? -0.404 : 0.452) : front ? -0.225 : 0.356;
-      end.set(side * (lion ? (front ? 0.157 : 0.17) : front ? 0.141 : 0.154), 0.051, stanceZ);
+      const stanceZ = lion ? (front ? -0.404 : 0.452) : front ? -.241 : .460;
+      end.set(side * (lion ? (front ? 0.157 : 0.17) : front ? 0.126 : 0.131), 0.051, stanceZ);
       if (lion && !front) end.z = lerp(stanceZ, 0.175, upright);
-      const travel = (lion ? lerp(.295 + .11 * smoothGait, .145, upright) : .192) * motion;
+      if (!lion) {
+        // Brace the feet as the long neck folds forward under cover.
+        end.x += side * (front ? .046 : .026) * crouched;
+        end.z += (front ? -.058 : .027) * crouched;
+      }
+      const travel = (lion ? lerp(.295 + .11 * smoothGait, .145, upright) : .235) * motion;
       end.z += advance * travel * travelForward;
       // Track the contact opposite the direction of motion while planted.
       // Limit crossover as the inside foot steps sideways under the body.
@@ -342,7 +381,7 @@ export function createSafariModel(id, assets) {
         end.y += front ? 0.074 : 0.095;
         end.z += front ? 0.043 : -0.026;
       }
-      end.y += Math.max(0, swing) * motion * (lion ? lerp(0.133, 0.069, upright) : 0.071);
+      end.y += Math.max(0, swing) * motion * (lion ? lerp(0.133, 0.069, upright) : .102);
       if (lion && front) {
         aimPoint.set(side * 0.142, lerp(0.94, 0.67, crouched), -0.16);
         end.lerp(aimPoint, upright);
@@ -382,16 +421,19 @@ export function createSafariModel(id, assets) {
     head,
     eyeAnchor,
     jawSocket,
+    torsoAnchor,
+    neckAnchor,
     setPose,
     setForepaws,
     setRenderDetail(near) {
-      if (lion) face.geometry = near ? geo.head : shared.distantHead;
+      face.geometry = near ? geo.head : shared.distantHead;
     },
     dispose() {
       if (disposed) return;
       disposed = true;
       root.removeFromParent();
       legs.forEach((leg) => leg.skeleton.dispose());
+      trunk.skeleton?.dispose();
       release(shared);
       if (!assets && shared.released) standalone.delete(id);
     },

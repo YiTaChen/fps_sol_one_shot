@@ -81,6 +81,7 @@ const MENU_CAMERA_TARGET = new THREE.Vector3(-42.5, 3.5, -6);
 const _damageDirection = new THREE.Vector3(0, 0, 1);
 const _throwPosition = new THREE.Vector3();
 const _avatarAim = new THREE.Vector3();
+const _giraffeEye = new THREE.Vector3();
 const _capturePosition = new THREE.Vector3();
 const _captureTarget = new THREE.Vector3();
 const _captureDirection = new THREE.Vector3();
@@ -432,6 +433,7 @@ export class Game {
     this.player.setCharacter(id);
     this.playerAvatar?.dispose();
     this.playerAvatar = createCharacterRig(-1, 0, this.enemies.sharedAssets, this.activeWeaponId, id);
+    this.enemies.playerTargetRig = id === "giraffe" ? this.playerAvatar : null;
     this.playerAvatar.root.visible = false;
     this.playerAvatar.setRenderDetail(true, false);
     this.rendering.scene.add(this.playerAvatar.root);
@@ -895,9 +897,13 @@ export class Game {
     const lionInput = this.updateLionTrigger(dt);
     this.player.fixedUpdate(dt);
     if (this.state.phase !== "playing") return;
+    if (this.state.characterId === "giraffe") {
+      this.updatePlayerAvatar(dt, 1);
+      this.player.placeHeadEye(this.playerAvatar.eyeWorld(_giraffeEye));
+    }
     this.player.syncAimCamera();
     this.updateThrow(dt);
-    if (this.shoulderCamera.active && this.state.shoulderView) this.updatePlayerAvatar(0, 1);
+    if (this.state.characterId !== "giraffe" && this.shoulderCamera.active && this.state.shoulderView) this.updatePlayerAvatar(0, 1);
     for (const weapon of this.weaponInstances.values()) weapon.fixedUpdate(dt, weapon === this.rifle ? lionInput : null);
     if (this.state.phase !== "playing") return;
     this.throwables.fixedUpdate(dt);
@@ -1006,6 +1012,12 @@ export class Game {
     const speed = snapshot.speed;
     const sin = Math.sin(snapshot.yaw);
     const cos = Math.cos(snapshot.yaw);
+    if (avatar.characterId === "giraffe") {
+      const horizontal = Math.cos(snapshot.pitch);
+      _avatarAim.set(-sin * horizontal, Math.sin(snapshot.pitch), -cos * horizontal);
+    } else {
+      this.rendering.camera.getWorldDirection(_avatarAim);
+    }
     const normalSpeed = Math.max(0.001, speed);
     const crouch = THREE.MathUtils.clamp(1 - (player.stanceHeight - player.options.crouchingHeight)
       / (player.options.standingHeight - player.options.crouchingHeight), 0, 1);
@@ -1017,7 +1029,7 @@ export class Game {
       0,
       false,
       {
-        aimDirection: this.rendering.camera.getWorldDirection(_avatarAim),
+        aimDirection: _avatarAim,
         lionReady: snapshot.lionReady,
         crouch,
         crouchBlend: avatar.characterId === "giraffe" ? crouch : undefined,
@@ -1052,7 +1064,7 @@ export class Game {
       && this.rifle.inspectRemaining === 0
       && !(this.rifle.options.scope && this.rifle.ads > 0.52);
     if (playing && (canObserve || this.pendingThrow)) {
-      this.updatePlayerAvatar(Math.min(dt, 0.05), alpha);
+      this.updatePlayerAvatar(this.state.characterId === "giraffe" ? 0 : Math.min(dt, 0.05), alpha);
     }
     this.shoulderCamera.active = false;
     const observed = canObserve && this.shoulderCamera.prepare(this.player);
